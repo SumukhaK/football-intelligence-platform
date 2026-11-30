@@ -1,6 +1,6 @@
 # ST04: The stream gate
 
-Branch: `feature/streaming-st04-stream-gate` · PR into `develop` · PR title: `feat(ai): hold back citations and ungrounded numbers while streaming`
+Issues: [#182 B05](https://github.com/SumukhaK/football-intelligence-platform/issues/182)
 
 **Needs:** ST01 · **Effort:** 1 day · **Lane:** Backend (can run beside ST02 and ST03)
 
@@ -12,7 +12,7 @@ Done when: for every way of splitting an answer into pieces, the gate releases e
 
 ## Files you own
 
-New `ai/assistant/services/stream_gate.py`, new `ai/tests/assistant/test_stream_gate.py`, this step's tracker row. `ai/assistant/grounding.py` and `ai/assistant/prompting/templates.py` only to make an existing private helper public (for example `_NAMES_WITH_DIGITS`); no behaviour change there.
+New `ai/assistant/services/stream_gate.py`, new `ai/tests/assistant/test_stream_gate.py`. `ai/assistant/grounding.py` and `ai/assistant/prompting/templates.py` only to make an existing private helper public (for example `_NAMES_WITH_DIGITS`); no behaviour change there.
 
 ## Read first
 
@@ -49,7 +49,7 @@ None: this class is pure, and the property test is the check.
 
 ## Docs to update
 
-This step's tracker row.
+None.
 
 ## Reviewer checklist
 
@@ -57,20 +57,11 @@ This step's tracker row.
 - [ ] Property test covers every split point of every sample.
 - [ ] No ungrounded number is ever in `release` (look for a test that asserts it).
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b feature/streaming-st04-stream-gate`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(ai): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `feat(ai): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Python rules (from `.claude/CLAUDE.md`; apply to every file you write)
 

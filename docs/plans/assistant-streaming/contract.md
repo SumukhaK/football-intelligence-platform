@@ -1,10 +1,10 @@
 # Streaming contract
 
-**Version:** 1.0.0 (25 November 2026). **Owner:** step ST01 copies it into `docs/api.md` and ADR 037; after ST01 merges, `docs/api.md` is the source of truth and this file points to it.
+**Version:** 1.0.0 (25 November 2026). **Owner:** issue C01 copies it into `docs/api.md` and ADR 037; after C01 merges, `docs/api.md` is the source of truth and this file points to it.
 
-This is the agreement between the backend lane (ST02 to ST07) and the Android lane (ST08 to ST10). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api.md`.
+This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api.md`.
 
-The files in [`fixtures/`](fixtures/) are the contract in executable form. The backend's endpoint tests must produce them byte for byte (ST06), and the app's parser tests must read them (ST08). That is what makes the two lanes fit together without a running server.
+The files in [`fixtures/`](fixtures/) are the contract in executable form. The backend's endpoint tests must produce them byte for byte (B10), and the app's parser tests must read them (M03). That is what makes the two lanes fit together without a running server.
 
 ## 1. Endpoint
 
@@ -83,4 +83,4 @@ A refused question (safety, ADR 027) and a fixed router reply (ADR 021) are sent
 | [`error.sse`](fixtures/error.sse) | Model fails after one piece |
 | [`truncated.sse`](fixtures/truncated.sse) | Connection drops with no terminal event (client tests only) |
 
-Values in the fixtures are fixed test values: the signature is 64 `a` characters, `resets_at` is `2026-11-26T00:00:00Z`. Backend tests build the same scenario with fakes so the output matches the file exactly.
+Values in the fixtures are fixed test values: the signature is 64 `a` characters, `resets_at` is `2026-11-26T00:00:00Z`. B10 builds the same scenario with fakes so the output matches the file exactly.

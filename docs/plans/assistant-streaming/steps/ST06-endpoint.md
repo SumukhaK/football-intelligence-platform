@@ -1,6 +1,6 @@
 # ST06: The streaming endpoint
 
-Branch: `feature/streaming-st06-endpoint` · PR into `develop` · PR title: `feat(backend): add the streaming assistant chat endpoint`
+Issues: [#185 B08](https://github.com/SumukhaK/football-intelligence-platform/issues/185), [#186 B09](https://github.com/SumukhaK/football-intelligence-platform/issues/186), [#187 B10](https://github.com/SumukhaK/football-intelligence-platform/issues/187)
 
 **Needs:** ST05 · **Effort:** 1–1.5 days · **Lane:** Backend
 
@@ -12,7 +12,7 @@ Done when: the endpoint's output for each fixture scenario equals the file in `.
 
 ## Files you own
 
-New `ai/backend/app/routers/assistant_stream.py`, new `ai/backend/app/services/chat_stream_service.py`, new `ai/backend/app/utils/sse.py`, `ai/backend/app/services/chat_service.py` (only to share its checks), `ai/backend/app/routing.py`, `ai/backend/app/loaders.py`, `ai/backend/app/config.py`, `ai/backend/app/services/account_store.py` (the `stopped` outcome comment), `ai/.env.example`, `docs/api.md` (only if behaviour differs from ST01's text: then stop and raise it), their tests, this step's tracker row.
+New `ai/backend/app/routers/assistant_stream.py`, new `ai/backend/app/services/chat_stream_service.py`, new `ai/backend/app/utils/sse.py`, `ai/backend/app/services/chat_service.py` (only to share its checks), `ai/backend/app/routing.py`, `ai/backend/app/loaders.py`, `ai/backend/app/config.py`, `ai/backend/app/services/account_store.py` (the `stopped` outcome comment), `ai/.env.example`, `docs/api.md` (only if behaviour differs from ST01's text: then stop and raise it), their tests.
 
 ## Read first
 
@@ -42,7 +42,7 @@ Run the backend with Ollama (`uv run uvicorn backend.app.main:app`), then `curl 
 
 ## Docs to update
 
-`docs/api.md` only if ST01's text needs a correction (then stop and raise it first), `ai/backend/README.md` (routers and services list), `README.md` setting table if it lists settings, this step's tracker row.
+`docs/api.md` only if ST01's text needs a correction (then stop and raise it first), `ai/backend/README.md` (routers and services list), `README.md` setting table if it lists settings.
 
 ## Reviewer checklist
 
@@ -52,20 +52,11 @@ Run the backend with Ollama (`uv run uvicorn backend.app.main:app`), then `curl 
 - [ ] `chat()` behaviour and its tests unchanged.
 - [ ] No question or answer text in any log line.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b feature/streaming-st06-endpoint`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(backend): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `feat(backend): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Python rules (from `.claude/CLAUDE.md`; apply to every file you write)
 

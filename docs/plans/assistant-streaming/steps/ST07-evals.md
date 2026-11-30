@@ -1,6 +1,6 @@
 # ST07: Evals through the streaming endpoint
 
-Branch: `feature/streaming-st07-evals` · PR into `develop` · PR title: `ai(ai): run the assistant evals through the streaming endpoint`
+Issues: [#188 B11](https://github.com/SumukhaK/football-intelligence-platform/issues/188)
 
 **Needs:** ST06 · **Effort:** 0.5–1 day · **Lane:** Backend
 
@@ -12,7 +12,7 @@ Done when: each assistant eval CLI takes `--stream`; a run on the local model is
 
 ## Files you own
 
-`ai/evaluation/assistant_grounding.py`, `assistant_season.py`, `assistant_abstention.py`, `assistant_conversation.py`, a new shared helper `ai/evaluation/stream_client.py`, their tests, `docs/reports/assistant-streaming-evals.md`, `ai/evaluation/README.md`, this step's tracker row.
+`ai/evaluation/assistant_grounding.py`, `assistant_season.py`, `assistant_abstention.py`, `assistant_conversation.py`, a new shared helper `ai/evaluation/stream_client.py`, their tests, `docs/reports/assistant-streaming-evals.md`, `ai/evaluation/README.md`.
 
 ## Design (follow it)
 
@@ -28,27 +28,18 @@ Run each eval twice, plain and `--stream`, on `qwen2.5:7b-instruct`, and on the 
 
 ## Docs to update
 
-The new report, `ai/evaluation/README.md`, `docs/README.md` reports list, this step's tracker row.
+The new report, `ai/evaluation/README.md`, `docs/README.md` reports list.
 
 ## Reviewer checklist
 
 - [ ] Same pass counts with and without `--stream` (or a written reason for each difference).
 - [ ] Every streamed case checked joined deltas against `done.answer`.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b feature/streaming-st07-evals`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(ai): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `ai(ai): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Python rules (from `.claude/CLAUDE.md`; apply to every file you write)
 
