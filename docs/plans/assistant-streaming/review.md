@@ -1,35 +1,35 @@
 # Reviewing a streaming step
 
-Paste this file into a fresh thread with: "Review PR #n. Its step file is `docs/plans/assistant-streaming/steps/STnn-....md`." You need nothing else from earlier conversations.
+The reviewer prompt (prompt 2 in [worker-prompts.md](worker-prompts.md)) applies this checklist to every streaming PR. The issue the PR closes names its step file under "Design reference".
 
 ## 1. Read
 
 1. `.claude/CLAUDE.md` (sections 10, 12, 14, 16).
-2. The step file named above, in full.
+2. The issue the PR closes, and the step file it names, in full.
 3. [contract.md](contract.md) and [tracker.md](tracker.md).
 4. The PR: description, every commit, and the full diff.
 
 ## 2. Check the work against the step
 
-- [ ] **Needs:** every step it needs was `Done` before this PR branched.
-- [ ] **Scope:** every changed file is in the step's *Files you own*. Anything else is either removed or explained and agreed.
-- [ ] **Done when:** each sentence of the step's *Done when* is true, and you can point to the test or evidence that shows it.
+- [ ] **Depends on:** every issue it depends on was closed before this PR branched.
+- [ ] **Scope:** every changed file is in the issue's *Files you may change*. Anything else is either removed or explained and agreed.
+- [ ] **Acceptance criteria:** each criterion in the issue is true, and you can point to the test or evidence that shows it.
 - [ ] **Tests first:** the PR has a Red run that failed for the right reason, and the test commit comes before the code commit (or the PR explains why not).
-- [ ] **Every listed test exists:** go down the step's *Tests to write first* and find each one by name. A missing one is a finding.
+- [ ] **Every listed test exists:** go down the issue's *Tests to write first* and find each one by name. A missing one is a finding.
 - [ ] **Design followed:** class names, signatures, event names and file names match the step. A deviation needs a reason in the PR.
 - [ ] **Step checklist:** every box in the step's *Reviewer checklist* is truly met, not just ticked.
-- [ ] **Docs and tracker:** the docs the step lists are updated, and its tracker row and section show `Done` with evidence links.
+- [ ] **Docs:** the docs the issue lists are updated; `tracker.md`, `contract.md` and `fixtures/` are untouched.
 
 ## 3. Run it yourself
 
-Check out the PR branch in a clean clone and run the step's *Commands that must pass*. Then run the cross-lane contract tests, whichever exist yet:
+Check out the PR branch in a clean clone and run the issue's *Verification* commands. Then run the cross-lane contract tests, whichever exist yet:
 
 ```bash
 cd ai && uv run pytest tests/backend/test_assistant_stream_endpoint.py tests/evaluation/test_stream_client.py -q
 cd frontend && ./gradlew :core-network:testDebugUnitTest --tests '*ChatStreamFixturesTest*' --no-daemon
 ```
 
-Do the step's *Verify by hand* check if you can run it; otherwise say so.
+Do the issue's manual check if you can run it; otherwise say so.
 
 ## 4. Invariants (none may break, in any step)
 
@@ -58,7 +58,4 @@ Do the step's *Verify by hand* check if you can run it; otherwise say so.
 
 ## 6. Finish
 
-- Post one review on the PR listing each finding with the file and line, ending with the footer the project uses for generated comments.
-- Fix small findings on the branch yourself (tests first), push, and re-run the commands. Ask the author's thread to fix larger ones.
-- When everything above passes and CI is green (or a red check is shown to be red on `develop` too and named in the PR), merge into `develop`, and make sure the tracker row says `Done (date, PR #n)`.
-- Never merge into `main`.
+Write the review in the format prompt 2 sets: worker fixes, then "For the owner", then exactly one `VERDICT:` block. Never merge from the review; merging is prompt 4, and never into `main`.

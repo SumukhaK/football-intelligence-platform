@@ -1,6 +1,6 @@
 # ST09: Repository and ViewModel
 
-Branch: `feature/streaming-st09-viewmodel` · PR into `develop` · PR title: `feat(frontend): stream answers in the assistant view model`
+Issues: [#191 M04](https://github.com/SumukhaK/football-intelligence-platform/issues/191), [#192 M05](https://github.com/SumukhaK/football-intelligence-platform/issues/192)
 
 **Needs:** ST08 · **Effort:** 1–1.5 days · **Lane:** Android
 
@@ -12,7 +12,7 @@ Done when: every behaviour in *Tests to write first* passes; the existing `Assis
 
 ## Files you own
 
-`feature-assistant/.../repository/AssistantRepository.kt`, `AssistantViewModel.kt`, `ChatMemory.kt`, `core-model/.../Chat.kt` (`ChatMessage` only), `feature-assistant/src/androidUnitTest/.../AssistantViewModelTest.kt`, `feature-assistant/src/commonTest/.../AssistantRepositoryTest.kt`, `ChatMemoryTest.kt`, the module's DI file, this step's tracker row.
+`feature-assistant/.../repository/AssistantRepository.kt`, `AssistantViewModel.kt`, `ChatMemory.kt`, `core-model/.../Chat.kt` (`ChatMessage` only), `feature-assistant/src/androidUnitTest/.../AssistantViewModelTest.kt`, `feature-assistant/src/commonTest/.../AssistantRepositoryTest.kt`, `ChatMemoryTest.kt`, the module's DI file.
 
 ## Read first
 
@@ -50,7 +50,7 @@ Run the app on the Pixel 6 Pro emulator against the local backend (ST06 merged) 
 
 ## Docs to update
 
-`frontend/feature-assistant/README.md` if it exists, this step's tracker row.
+`frontend/feature-assistant/README.md` if it exists.
 
 ## Reviewer checklist
 
@@ -59,20 +59,11 @@ Run the app on the Pixel 6 Pro emulator against the local backend (ST06 merged) 
 - [ ] Every old ViewModel test still passes.
 - [ ] Throttle is injected; tests use virtual time, no real delays.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b feature/streaming-st09-viewmodel`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(frontend): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `feat(frontend): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Kotlin rules (from `.claude/CLAUDE.md`; apply to every file you write)
 

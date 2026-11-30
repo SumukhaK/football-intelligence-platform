@@ -1,6 +1,6 @@
 # ST01: ADR 037, API docs and telemetry contract 1.2.0
 
-Branch: `docs/streaming-st01-adr-contract` · PR into `develop` · PR title: `docs(docs): decide how the assistant streams answers`
+Issues: [#177 C01](https://github.com/SumukhaK/football-intelligence-platform/issues/177), [#178 C02](https://github.com/SumukhaK/football-intelligence-platform/issues/178)
 
 **Needs:** ST00 · **Effort:** 0.5 day · **Lane:** Contract (blocks both lanes)
 
@@ -12,7 +12,7 @@ Done when: ADR 037 is merged; `docs/api.md` documents `POST /v2/assistant/chat/s
 
 ## Files you own
 
-`docs/adr/037-stream-assistant-answers.md` (new), `docs/adr/README.md`, `docs/api.md`, `docs/observability/telemetry-contract.md`, `docs/observability/telemetry-events.json`, `ai/shared/telemetry/json_formatter.py` (only `CONTRACT_VERSION`), `../contract.md` (only its header line, to point at `docs/api.md`), this step's tracker row.
+`docs/adr/037-stream-assistant-answers.md` (new), `docs/adr/README.md`, `docs/api.md`, `docs/observability/telemetry-contract.md`, `docs/observability/telemetry-events.json`, `ai/shared/telemetry/json_formatter.py` (only `CONTRACT_VERSION`), `../contract.md` (only its header line, to point at `docs/api.md`).
 
 ## Read first
 
@@ -34,7 +34,7 @@ Render `docs/api.md` and the ADR on GitHub; every link resolves.
 
 ## Docs to update
 
-`docs/adr/README.md` index, `docs/README.md` if it lists ADRs, this step's tracker row.
+`docs/adr/README.md` index, `docs/README.md` if it lists ADRs.
 
 ## Reviewer checklist
 
@@ -42,20 +42,11 @@ Render `docs/api.md` and the ADR on GitHub; every link resolves.
 - [ ] `docs/api.md` matches `../contract.md` word for word on event names, fields, headers and status codes.
 - [ ] Telemetry contract, events JSON and `CONTRACT_VERSION` all say 1.2.0.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b docs/streaming-st01-adr-contract`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(docs): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `docs(docs): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Rules for this step
 

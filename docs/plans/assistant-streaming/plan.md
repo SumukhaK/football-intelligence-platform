@@ -3,7 +3,7 @@
 **Status:** Proposed 25 November 2026. Not started. Needs ADR 037 before any code.
 **Roadmap entry:** [Stream assistant answers token by token](../../roadmap/future-improvements.md#stream-assistant-answers-token-by-token)
 **Ships in:** a minor release of its own (backend and app together).
-**Work:** 12 steps in [tracker.md](tracker.md), each with a self-contained prompt in [steps/](steps/); the exact API is in [contract.md](contract.md). Start with [README.md](README.md).
+**Work:** 21 GitHub issues listed in [tracker.md](tracker.md), run with the prompt stack in [worker-prompts.md](worker-prompts.md); design detail per step in [steps/](steps/); the exact API in [contract.md](contract.md). Start with [README.md](README.md).
 
 Today the assistant writes the whole answer before the app shows anything. On staging (v2.6.3) the first text appears after p50 2,835 ms and p95 6,064 ms, while the model's own time to first token, streamed, is p50 486 ms and p95 1,280 ms ([Release metrics](../../../README.md#release-metrics)). Streaming sends the answer to the phone as it is written, so the user starts reading sooner. The answer itself, and every guardrail, stay the same.
 
@@ -86,14 +86,14 @@ Tests are written first (ViewModel and repository TDD): text building up, `reset
 
 ## 4. Effort
 
-About 10–12.5 focused days for one engineer, including tests and docs: backend about 5.5–7 days, Android about 3–4 days, spike, contract and end-to-end check about 2 days. The 12 steps, their order and which can run in parallel are in [tracker.md](tracker.md). Each step is one pull request into `develop`; the Android lane starts as soon as the contract step (ST01) merges, because both lanes test against the same sample streams in [fixtures/](fixtures/).
+About 13–16 days of issue time for one engineer, including tests, docs, review and merge: backend 7–9.5 days, app 4.5–5 days, contract and integration 1.75 days. With the backend and app lanes running in parallel, that is roughly 8–10 working days. The 21 issues, their order and dependencies are in [tracker.md](tracker.md). The app lane starts as soon as the contract issue (C01) closes, because both lanes test against the same sample streams in [fixtures/](fixtures/).
 
 ## 5. Risks
 
 | Risk | What we do |
 |---|---|
-| The hosted model may not stream tool calls well | The spike (ST00) checks it first. Fallback: run tool rounds without streaming and stream only the final answer call. |
-| Safety check, retrieval and tool rounds still come before the first word | Expect a smaller gain on tool questions than the 486 ms model figure. ST11 measures the real time to first word. |
+| The hosted model may not stream tool calls well | The spike (B01) checks it first. Fallback: run tool rounds without streaming and stream only the final answer call. |
+| Safety check, retrieval and tool rounds still come before the first word | Expect a smaller gain on tool questions than the 486 ms model figure. E01 measures the real time to first word. |
 | A `reset` looks jumpy | Rare: it happens only on a late tool call or a failed grounding check. `assistant.answer` logs how often. |
 | Text arriving many times a second makes the screen redraw too often | The ViewModel batches updates (about every 50 ms). |
 | Old app versions | They keep calling `POST /v2/assistant/chat`, which does not change. |
