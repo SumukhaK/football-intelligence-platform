@@ -1,6 +1,6 @@
 # ST05: Streaming answers in the assistant
 
-Branch: `feature/streaming-st05-assistant-stream` · PR into `develop` · PR title: `feat(ai): stream assistant answers after the tool rounds`
+Issues: [#183 B06](https://github.com/SumukhaK/football-intelligence-platform/issues/183), [#184 B07](https://github.com/SumukhaK/football-intelligence-platform/issues/184)
 
 **Needs:** ST02, ST03, ST04 · **Effort:** 1–1.5 days · **Lane:** Backend
 
@@ -12,7 +12,7 @@ Done when: `StreamingAnswerer.answer(question, history)` yields events whose joi
 
 ## Files you own
 
-New `ai/assistant/services/streaming_answerer.py` and `ai/assistant/services/answer_events.py`, `ai/assistant/services/turn.py` (only to share code), `ai/assistant/pipeline.py` (to build it next to `get_service()`), their tests, this step's tracker row. Do not add to `assistant_service.py` beyond moving `_log_answer` into a shared place if both paths need it.
+New `ai/assistant/services/streaming_answerer.py` and `ai/assistant/services/answer_events.py`, `ai/assistant/services/turn.py` (only to share code), `ai/assistant/pipeline.py` (to build it next to `get_service()`), their tests. Do not add to `assistant_service.py` beyond moving `_log_answer` into a shared place if both paths need it.
 
 ## Read first
 
@@ -54,7 +54,7 @@ With Ollama: a short script prints each event with a timestamp for one grounding
 
 ## Docs to update
 
-`ai/assistant/README.md` (module list), this step's tracker row.
+`ai/assistant/README.md` (module list).
 
 ## Reviewer checklist
 
@@ -63,20 +63,11 @@ With Ollama: a short script prints each event with a timestamp for one grounding
 - [ ] `finally` closes the model stream; a test proves it.
 - [ ] No file over 400 lines; `assistant_service.py` did not grow.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b feature/streaming-st05-assistant-stream`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(ai): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `feat(ai): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Python rules (from `.claude/CLAUDE.md`; apply to every file you write)
 

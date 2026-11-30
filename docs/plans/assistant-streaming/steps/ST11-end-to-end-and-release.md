@@ -1,6 +1,6 @@
 # ST11: End-to-end check, staging and release notes
 
-Branch: `docs/streaming-st11-release` · PR into `develop` · PR title: `docs(docs): record streaming end to end and on staging`
+Issues: [#195 E01](https://github.com/SumukhaK/football-intelligence-platform/issues/195)
 
 **Needs:** ST07, ST10 · **Effort:** 1 day · **Lane:** Integration (needs both lanes merged)
 
@@ -12,7 +12,7 @@ Done when: the end-to-end checklist below passes on the emulator against the loc
 
 ## Files you own
 
-`README.md` (release metrics and assistant sections), `CHANGELOG.md` (`[Unreleased]`), `docs/roadmap/future-improvements.md`, `docs/plans/assistant-streaming/plan.md` (status line), `docs/plans/assistant-streaming/tracker.md`, a new `docs/reports/assistant-streaming-e2e.md`, release-notes draft in `docs/releases/` for the next version.
+`README.md` (release metrics and assistant sections), `CHANGELOG.md` (`[Unreleased]`), `docs/roadmap/future-improvements.md`, `docs/plans/assistant-streaming/plan.md` (status line), a new `docs/reports/assistant-streaming-e2e.md`, release-notes draft in `docs/releases/` for the next version.
 
 ## End-to-end checklist (local backend with Ollama, then staging)
 
@@ -37,28 +37,19 @@ The checklist above is the manual check; record each result in the report.
 
 ## Docs to update
 
-All files in *Files you own*; mark the roadmap entry and `plan.md` "Done (date)"; every tracker row is `Done`.
+All files in *Files you own*; mark the roadmap entry and `plan.md` "Done (date)".
 
 ## Reviewer checklist
 
 - [ ] All ten end-to-end checks recorded with a result.
 - [ ] Staging numbers come from logs, with sample sizes.
-- [ ] Roadmap, plan, tracker, README and CHANGELOG all agree.
+- [ ] Roadmap, plan, README and CHANGELOG all agree.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b docs/streaming-st11-release`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(docs): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `docs(docs): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Rules for this step
 

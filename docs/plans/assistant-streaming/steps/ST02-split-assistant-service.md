@@ -1,6 +1,6 @@
 # ST02: Split assistant_service.py before it grows
 
-Branch: `refactor/streaming-st02-split-assistant-service` · PR into `develop` · PR title: `refactor(ai): move turn preparation and tool running out of assistant_service`
+Issues: [#179 B02](https://github.com/SumukhaK/football-intelligence-platform/issues/179)
 
 **Needs:** ST01 · **Effort:** 0.5 day · **Lane:** Backend
 
@@ -12,7 +12,7 @@ Done when: `assistant_service.py` is under 300 lines; the parts below live in th
 
 ## Files you own
 
-`ai/assistant/services/assistant_service.py`, new `ai/assistant/services/turn.py` and `ai/assistant/services/tool_runner.py`, their tests, this step's tracker row.
+`ai/assistant/services/assistant_service.py`, new `ai/assistant/services/turn.py` and `ai/assistant/services/tool_runner.py`, their tests.
 
 ## Read first
 
@@ -36,7 +36,7 @@ These pass once the code is moved. Their Red is "module not found"; that is the 
 
 ## Docs to update
 
-None beyond the tracker; this changes no behaviour.
+None; this changes no behaviour.
 
 ## Reviewer checklist
 
@@ -44,20 +44,11 @@ None beyond the tracker; this changes no behaviour.
 - [ ] Same spans, same events, same attribute names (check `test_assistant_tracing.py`).
 - [ ] `assistant_service.py` under 300 lines; no new function over 40 lines.
 
-## How to work (every step)
+## How to work
 
-1. Read `.claude/CLAUDE.md`, then this file, then [`../contract.md`](../contract.md) and [`../tracker.md`](../tracker.md). If anything here disagrees with CLAUDE.md, CLAUDE.md wins: say so in the PR description.
-2. Check the tracker: every step under **Needs** must be `Done`. If one is not, stop and say which.
-3. Branch from the latest `develop`: `git checkout develop && git pull && git checkout -b refactor/streaming-st02-split-assistant-service`. If your environment assigns a branch name, use that instead and say so in the PR.
-4. **Red.** Write the tests listed under *Tests to write first*. Run them and see each fail for the reason you expect (missing function, wrong value), not from a typo or an import error. Commit them first: `test(ai): ...`. Paste the failing summary line into the PR under **Red**.
-5. **Green.** Write the least code that makes them pass. Then refactor with the tests green. Commit as `refactor(ai): ...`.
-6. Run every command under *Commands that must pass*. Paste each final summary line into the PR under **Commands**.
-7. Do the *Verify by hand* check and write what you saw in the PR under **Manual check**.
-8. Update the docs listed in the step, and this step's row and section in `../tracker.md`: status `Done (YYYY-MM-DD)`, ticked boxes, and the evidence links.
-9. Open the PR into `develop` (never `main`) with the title given above and these sections: Summary, Red, Green, Commands, Manual check, Docs, New dependencies (say "None" or name each one and its ADR), Reviewer checklist (copy the step's list and tick it yourself).
-10. Stop. Do not start the next step. Hand the PR to a reviewer with [`../review.md`](../review.md).
+This step is split into small GitHub issues (label `streaming`; see [`../tracker.md`](../tracker.md) for which ones). Each issue sets the branch, the files you may change, the acceptance criteria and the verification. Work one issue at a time with the prompts in [`../worker-prompts.md`](../worker-prompts.md): start, review by a different model, send changes back, merge. This file is the design reference for those issues.
 
-Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside **Files you own** unless the step says so; leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
+Never: skip, delete, weaken or mark as expected-failure an existing test to get green; change [`../contract.md`](../contract.md) or the fixtures (stop and raise it instead); touch files outside the issue's list; edit `../tracker.md` or write status updates (GitHub tracks status); leave a `TODO` without a linked issue; commit commented-out code; log the user's question or answer text.
 
 ## Python rules (from `.claude/CLAUDE.md`; apply to every file you write)
 
