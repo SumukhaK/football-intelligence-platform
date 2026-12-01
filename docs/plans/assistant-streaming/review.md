@@ -41,7 +41,7 @@ Do the issue's manual check if you can run it; otherwise say so.
 | I4 | No `[source: ...]` citation appears in any `delta` or in `done.answer`. |
 | I5 | The `delta` texts since the last `reset`, joined, equal `done.answer` apart from leading and trailing whitespace. |
 | I6 | Per question: budget charged once, signature only on `done`, question stored once. |
-| I7 | A client disconnect stops the model call, runs the `finally`, charges what was used and stores `stopped`. |
+| I7 | A client disconnect (locally, and behind any proxy that passes disconnects; on Cloud Run see ADR 037) stops the model call, runs the `finally`, charges what was used and stores `stopped`. |
 | I8 | `POST /v2/assistant/chat` and everything under `/v1` behave exactly as before. The stream route exists only under `/v2`, with the consent guard. |
 | I9 | No question or answer text in any log line, span or metric. |
 | I10 | The app never sends a partial or unsigned answer back as history, and keeps Send and New chat disabled until the stream ends. |
