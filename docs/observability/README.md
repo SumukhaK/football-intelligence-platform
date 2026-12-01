@@ -25,7 +25,7 @@ the docs pages). Child spans:
 
 | Span | Where |
 |---|---|
-| `assistant.route`, `assistant.retrieve`, `assistant.embed`, `assistant.generate`, `assistant.tool.<name>` | `assistant/services/assistant_service.py` |
+| `assistant.route`, `assistant.retrieve`, `assistant.embed`, `assistant.generate`, `assistant.tool.<name>` | `assistant/services/turn.py`, `assistant/services/assistant_service.py`, `assistant/services/tool_runner.py` |
 | `refresh.run` (the refresh's root), `refresh.download`, `refresh.reload` | `backend/app/services/live_refresh_service.py` |
 | `dependency.<name>` (one per attempt, with a `retry` span event before each retry) | `shared/telemetry/retry.py` |
 
@@ -44,7 +44,7 @@ Where each event is emitted:
 | `ratelimit.rejected` | `backend/app/middleware/rate_limit.py` |
 | `auth.event` | `backend/app/services/account_service.py` |
 | `refresh.run`, `fallback` (refresh) | `backend/app/services/live_refresh_service.py` |
-| `assistant.answer`, `assistant.tool`, `assistant.abstain`, `fallback` (tools) | `assistant/services/assistant_service.py` |
+| `assistant.answer`, `assistant.abstain`, `fallback` (tools) | `assistant/services/assistant_service.py`; `assistant.tool` in `assistant/services/tool_runner.py` |
 | `dependency.call`, `retry` | `shared/telemetry/retry.py`, used by `ingestion/downloader.py` (`HttpxTransport`) |
 
 Downloads from football-data.co.uk (`football_data`) and openfootball
