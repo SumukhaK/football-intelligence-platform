@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from assistant.configuration import AssistantSettings
 from assistant.generation.generator import ChatTurn, ToolCall
 from assistant.generation.streaming import (
     StreamPiece,
@@ -16,6 +17,7 @@ from assistant.generation.streaming import (
     UsagePiece,
 )
 from assistant.ingestion.document import Document
+from assistant.pipeline import AssistantPipeline, IndexNotLoadedError
 from assistant.prompting.templates import strip_citations
 from assistant.retrieval.vector_store import VectorStore
 from assistant.services.answer_events import AnswerEvent, Delta, Final, Reset
@@ -297,3 +299,111 @@ def test_the_question_and_index_are_checked_like_chat(
     kwargs["store"] = VectorStore()
     with pytest.raises(VectorStoreEmptyError):
         next(StreamingAnswerer(**kwargs).answer("Who wins?"))
+
+
+_HISTORY = [
+    {"role": "user", "content": "Who wins?"},
+    {"role": "assistant", "content": "Arsenal at 47%."},
+]
+_INVENTED: list[Round] = [
+    [TextPiece("The draw is "), TextPiece("33"), TextPiece("% likely."), _usage()],
+    [TextPiece("The draw is 56%."), _usage()],
+]
+
+
+def test_an_ungrounded_follow_up_number_is_never_shown(
+    sample_docs: list[Document], events: Any
+) -> None:
+    """The invented number never goes out; a grounding reset and a retry follow."""
+    kwargs, script, _ = _parts(sample_docs, _INVENTED)
+    answered = list(StreamingAnswerer(**kwargs).answer("And the draw?", _HISTORY))
+    deltas = [e.text for e in answered if isinstance(e, Delta)]
+    assert not any("33" in text for text in deltas)
+    kinds = [type(e).__name__ for e in answered]
+    assert kinds == ["Delta", "Reset", "Delta", "Final"]
+    assert answered[1] == Reset("grounding")
+    assert script.closed == 2
+    assert events("guardrail.event") == [
+        ("INFO", {"kind": "grounding", "outcome": "retried"})
+    ]
+
+
+def test_the_grounding_retry_matches_the_non_streaming_answer(
+    sample_docs: list[Document],
+) -> None:
+    """After the retry the shown text equals chat()'s rechecked answer."""
+    kwargs, _, _ = _parts(sample_docs, _INVENTED)
+    answered = list(StreamingAnswerer(**kwargs).answer("And the draw?", _HISTORY))
+    expected = AssistantService(**_parts(sample_docs, _INVENTED)[0]).chat(
+        "And the draw?", _HISTORY
+    )
+    assert _final(answered).response.answer == expected.answer
+    assert _shown(answered) == strip_citations(expected.answer).strip()
+
+
+def test_a_first_question_is_not_checked_for_numbers(
+    sample_docs: list[Document],
+) -> None:
+    """Without history the same number is shown, as today's recheck skips it."""
+    kwargs, _, _ = _parts(sample_docs, _INVENTED[:1])
+    answered = list(StreamingAnswerer(**kwargs).answer("And the draw?"))
+    assert _shown(answered) == "The draw is 33% likely."
+
+
+class _StepClock:
+    """Each call moves time on by a tenth of a second."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        self.now += 0.1
+        return self.now
+
+
+def test_a_streamed_answer_logs_its_time_to_first_text(
+    sample_docs: list[Document], events: Any
+) -> None:
+    """assistant.answer carries ttft_ms and streamed=True on the stream path."""
+    kwargs, _, _ = _parts(sample_docs, _PLAIN)
+    kwargs["clock"] = _StepClock()
+    list(StreamingAnswerer(**kwargs).answer("Will Arsenal win?"))
+    ((_, attributes),) = events("assistant.answer")
+    assert attributes["streamed"] is True
+    assert isinstance(attributes["ttft_ms"], int)
+    assert 0 < attributes["ttft_ms"] < attributes["duration_ms"]
+
+
+def test_the_non_streaming_path_logs_streamed_false(
+    sample_docs: list[Document], events: Any
+) -> None:
+    """chat() logs streamed=False and no time to first text."""
+    AssistantService(**_parts(sample_docs, _PLAIN)[0]).chat("Will Arsenal win?")
+    ((_, attributes),) = events("assistant.answer")
+    assert attributes["streamed"] is False
+    assert attributes["ttft_ms"] is None
+
+
+def test_closing_early_logs_no_answer(sample_docs: list[Document], events: Any) -> None:
+    """A stream closed before Final writes no assistant.answer."""
+    kwargs, _, _ = _parts(sample_docs, _ONE_ROUND)
+    answer = StreamingAnswerer(**kwargs).answer("Will Arsenal win?")
+    next(answer)
+    answer.close()
+    assert events("assistant.answer") == []
+
+
+def test_the_pipeline_builds_a_streaming_answerer(sample_docs: list[Document]) -> None:
+    """get_streaming_answerer() needs the index, then answers from it."""
+    pipeline = AssistantPipeline(
+        AssistantSettings(),
+        embedder=VariedEmbedder(dim=8),
+        generator=FakeGenerator(answer="From the index."),
+    )
+    with pytest.raises(IndexNotLoadedError):
+        pipeline.get_streaming_answerer()
+    store = VectorStore()
+    store.add(sample_docs, VariedEmbedder(dim=8).embed([d.text for d in sample_docs]))
+    pipeline._store = store  # noqa: SLF001 - stands in for load_index()
+    answered = list(pipeline.get_streaming_answerer().answer("What is SHAP?"))
+    assert _final(answered).response.answer == "From the index."
