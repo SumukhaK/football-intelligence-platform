@@ -509,9 +509,11 @@ that predictions still work.
 
 ## POST /v2/assistant/chat/stream
 
+Not live until B10 (#187); until then the server answers 404 and the app uses `POST /v2/assistant/chat`.
+
 The same answer as `POST /v2/assistant/chat`, sent as it is written (ADR 037).
 This section is the contract both the server and the app build to (contract
-version 1.0.0). The files in
+version 1.0.1). The files in
 [`docs/plans/assistant-streaming/fixtures/`](plans/assistant-streaming/fixtures/)
 are its executable form.
 
@@ -574,7 +576,7 @@ A refused question (safety, ADR 027) and a fixed router reply (ADR 021) are sent
 1. No `delta` is sent before the history check, the safety check, the budget check, the season router and retrieval with its relevance cut-off have finished.
 2. Tool calls run before any `delta` of the answer that uses them. If text was sent before the model asked for a tool, a `reset` comes first.
 3. The answer is signed, charged to the budget and stored for an opted-in user (ADR 034) once, when `done` is built.
-4. If the client disconnects, the server stops the model call, charges the tokens used so far (prompt tokens plus completion characters divided by 4 when the model reported nothing) and stores the question with outcome `stopped`.
+4. If the client disconnects (locally, and behind any proxy that passes disconnects; on Cloud Run see ADR 037), the server stops the model call, charges the tokens used so far (prompt tokens plus completion characters divided by 4 when the model reported nothing) and stores the question with outcome `stopped`.
 5. `assistant.answer` gains `ttft_ms` (milliseconds from the request to the first `delta`, null when none was sent) and `streamed` (bool). This is telemetry contract 1.2.0 (minor).
 
 ### 6. Client duties

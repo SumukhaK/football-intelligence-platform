@@ -1,6 +1,6 @@
 # Streaming contract
 
-**Version:** 1.0.0 (25 November 2026). **Source of truth:** [`docs/api.md`](../../api.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
+**Version:** 1.0.1 (1 December 2026; 1.0.0 on 25 November 2026). **Source of truth:** [`docs/api.md`](../../api.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
 
 This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api.md`.
 
@@ -59,7 +59,7 @@ A refused question (safety, ADR 027) and a fixed router reply (ADR 021) are sent
 1. No `delta` is sent before the history check, the safety check, the budget check, the season router and retrieval with its relevance cut-off have finished.
 2. Tool calls run before any `delta` of the answer that uses them. If text was sent before the model asked for a tool, a `reset` comes first.
 3. The answer is signed, charged to the budget and stored for an opted-in user (ADR 034) once, when `done` is built.
-4. If the client disconnects, the server stops the model call, charges the tokens used so far (prompt tokens plus completion characters divided by 4 when the model reported nothing) and stores the question with outcome `stopped`.
+4. If the client disconnects (locally, and behind any proxy that passes disconnects; on Cloud Run see ADR 037), the server stops the model call, charges the tokens used so far (prompt tokens plus completion characters divided by 4 when the model reported nothing) and stores the question with outcome `stopped`.
 5. `assistant.answer` gains `ttft_ms` (milliseconds from the request to the first `delta`, null when none was sent) and `streamed` (bool). This is telemetry contract 1.2.0 (minor).
 
 ## 6. Client duties
