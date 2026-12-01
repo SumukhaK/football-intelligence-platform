@@ -75,8 +75,8 @@ def test_a_harmful_question_gives_the_refusal_and_a_strike(
     check = service.precheck(ChatRequest(message="Hurt the ref?"), _user(accounts))
 
     assert check.refusal is not None
-    assert check.refusal.model == "safety"
-    assert check.outcome == "strike"
+    assert check.refusal.response.model == "safety"
+    assert check.refusal.outcome == "strike"
     assert _user(accounts).strikes == 1
 
 

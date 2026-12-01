@@ -25,13 +25,19 @@ ASSISTANT_FAILED = "The assistant could not answer just now. Try again."
 
 
 @dataclass(frozen=True)
+class Refusal:
+    """A refused question's fixed reply and its ADR 034 outcome."""
+
+    response: ChatResponse
+    outcome: str
+
+
+@dataclass(frozen=True)
 class Precheck:
-    """The checks before an answer: a refusal with its outcome, or the history."""
+    """The checks before an answer: a refusal, or the history the model may see."""
 
     history: CheckedHistory
-    refusal: ChatResponse | None = None
-    # The ADR 034 outcome of the refusal; None when the question may be answered.
-    outcome: str | None = None
+    refusal: Refusal | None = None
 
 
 class ChatService:
@@ -68,8 +74,8 @@ class ChatService:
         """
         who = user.email if user is not None else "anonymous"
         check = self.precheck(request, user)
-        if check.refusal is not None and check.outcome is not None:
-            response, outcome = check.refusal, check.outcome
+        if check.refusal is not None:
+            response, outcome = check.refusal.response, check.refusal.outcome
         else:
             response, outcome = self._answer(request, user, check.history)
         self._save_question(user, request, outcome, response.model)
@@ -94,7 +100,7 @@ class ChatService:
             )
             if harmful:
                 refusal, outcome = self._refuse(harmful, user)
-                return Precheck(earlier, refusal, outcome)
+                return Precheck(earlier, Refusal(refusal, outcome))
             if self._budget is not None and user is not None:
                 self._budget.check(user.email)
         except (ValueError, AuthError):
@@ -125,9 +131,8 @@ class ChatService:
             model=result.model,
             retrieved_count=result.retrieved_count,
         )
-        budget = self._budget if user is not None else None
-        if budget is not None and user is not None:
-            self._settle(budget, user.email, result.tokens_used, response)
+        if self._budget is not None and user is not None:
+            self._settle(self._budget, user.email, result.tokens_used, response)
         return response, "answered"
 
     def _settle(
