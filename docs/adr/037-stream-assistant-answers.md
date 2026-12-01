@@ -55,8 +55,9 @@ when the client goes away.
   `tool_call`. An invented number or a citation never reaches the screen.
 - **Once, at `done`.** The answer is signed (ADR 030), charged to the budgets
   (ADR 036) and stored for an opted-in user (ADR 034) once, when `done` is
-  built. Retries use ADR 024's retry helper with ADR 025's rule (at most
-  one retry), and only before the first piece arrives;
+  built. Retries use ADR 024's retry helper (`call_with_retry` in
+  `ai/shared/telemetry/retry.py`) with ADR 025 point 4 (retry at most once),
+  and only before the first piece arrives;
   after that a broken model stream is an `error` event, never a silent retry.
 - **Disconnect and the `stopped` outcome.** When the server learns the client
   has gone, it stops the model call, charges the tokens used so far (prompt
