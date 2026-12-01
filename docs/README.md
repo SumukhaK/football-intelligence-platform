@@ -73,6 +73,7 @@ Maintained by the project architect. The implementation engineer updates documen
 | [Hosting Baseline](reports/hosting-baseline.md) | Checks, image size, boot time per component and memory of the API image |
 | [UI/UX Review](reports/ui-ux-review.md) | App review against mobile design guidelines |
 | [Assistant Streaming Spike](reports/assistant-streaming-spike.md) | Whether Ollama, Workers AI, Cloud Run and FastAPI can stream assistant answers (issue #175) |
+| [Assistant Streaming Spike: Android](reports/assistant-streaming-spike-android.md) | Whether the app's Ktor client reads a stream line by line, and what `Logging` and `HttpTimeout` do to it (issue #176) |
 
 ### Demos
 
