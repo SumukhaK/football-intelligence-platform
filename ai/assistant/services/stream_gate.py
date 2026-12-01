@@ -10,8 +10,9 @@ from assistant.grounding import ungrounded_numbers
 from assistant.prompting.templates import CITATION
 
 _CITATION_START = "[source:"
-# A number at the very end of the text so far may still grow ("4" -> "47.5").
-_GROWING_NUMBER = re.compile(r"\d+(?:\.\d*)?$")
+# The run of digits and dots at the very end may still grow ("4" -> "47.5",
+# "1.6." -> "1.6.2"), so all of it waits until a different character arrives.
+_GROWING_NUMBER = re.compile(r"\d[\d.]*$")
 
 
 @dataclass(frozen=True)
