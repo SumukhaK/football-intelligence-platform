@@ -76,12 +76,13 @@ def _service(
     accounts: Any = None,
     budget: Any = None,
     safety: Any = None,
+    history: ChatHistory | None = None,
 ) -> ChatStreamService:
     chat = ChatService(
         MagicMock(),
         safety,
         accounts if accounts is not None else MagicMock(),
-        ChatHistory("k" * 32),
+        history or ChatHistory("k" * 32),
         budget,
     )
     return ChatStreamService(chat, answerer, model_name="qwen2.5")
@@ -202,7 +203,7 @@ def test_reported_completion_tokens_are_charged_as_reported() -> None:
     stream = _service(answerer, budget=budget).stream(REQUEST, USER)
     next(stream)
     stream.close()
-    budget.charge.assert_called_once_with(EMAIL, 840)
+    budget.charge.assert_called_once_with(EMAIL, 800 + 40 + len("Arsenal") // 4)
 
 
 def test_nothing_reported_is_charged_as_a_typical_answer() -> None:
@@ -234,3 +235,29 @@ def test_a_signed_out_user_is_never_charged_or_stored() -> None:
     assert isinstance(events[-1], SseDone)
     budget.charge.assert_not_called()
     accounts.record_question.assert_not_called()
+
+
+def test_text_shown_after_the_last_usage_report_is_charged_too() -> None:
+    """Reported counts plus the characters shown since that report, / 4."""
+    stats = TurnStats(0.0, prompt_tokens=800, completion_tokens=20)
+    answerer = FakeAnswerer([Delta("x" * 4000), Final(_FINAL)], stats)
+    budget = _budget()
+    stream = _service(answerer, budget=budget).stream(REQUEST, USER)
+    next(stream)
+    stream.close()
+    budget.charge.assert_called_once_with(EMAIL, 1820)
+
+
+class _BrokenHistory(ChatHistory):
+    def sign(self, user: str, conversation_id: str, answer: str) -> str:
+        raise RuntimeError("signing key missing")
+
+
+def test_a_failure_while_signing_charges_only_once() -> None:
+    """If done cannot be built, one error event and one charge."""
+    answerer = FakeAnswerer([Final(_FINAL)])
+    budget = _budget()
+    service = _service(answerer, budget=budget, history=_BrokenHistory("k" * 32))
+    events = list(service.stream(REQUEST, USER))
+    assert events == [SseError("Assistant not available", ASSISTANT_FAILED)]
+    assert budget.charge.call_count == 1
