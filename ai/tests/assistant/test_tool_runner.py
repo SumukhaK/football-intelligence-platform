@@ -34,7 +34,9 @@ def test_a_tool_error_marks_the_span_and_emits_an_error_event(
     runner.run_calls(messages, [ToolCall("predict_match", {})], stats)
 
     (span,) = [
-        s for s in spans.get_finished_spans() if s.name == "assistant.tool.predict_match"
+        s
+        for s in spans.get_finished_spans()
+        if s.name == "assistant.tool.predict_match"
     ]
     assert span.status.status_code is StatusCode.ERROR
     ((level, attributes),) = events("assistant.tool")

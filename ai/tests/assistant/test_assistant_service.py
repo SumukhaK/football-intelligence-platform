@@ -362,7 +362,7 @@ def test_a_refusal_is_an_abstention(sample_docs, events: Events) -> None:  # typ
 def test_a_refusal_without_documents_is_no_retrieval(
     sample_docs: list[Document], events: Events, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("assistant.services.assistant_service.retrieve", lambda *_: [])
+    monkeypatch.setattr("assistant.services.turn.retrieve", lambda *_: [])
     answer = "I don't have enough information to answer that."
     _make_service(sample_docs, answer=answer).chat("Who won in 1888?")
     assert events("assistant.abstain") == [("INFO", {"reason": "no_retrieval"})]
