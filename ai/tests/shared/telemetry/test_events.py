@@ -24,6 +24,13 @@ def test_event_names_match_the_contract() -> None:
     assert {name.value for name in EventName} == set(contract["events"])
 
 
+def test_assistant_answer_lists_the_streaming_fields() -> None:
+    """Telemetry 1.2.0: streamed answers report ttft_ms and streamed."""
+    contract = json.loads(EVENTS_JSON.read_text(encoding="utf-8"))
+    optional = contract["events"]["assistant.answer"]["optional"]
+    assert {"ttft_ms", "streamed"} <= set(optional)
+
+
 def _emit_level(
     caplog: pytest.LogCaptureFixture, name: EventName, **attributes: Any
 ) -> int:

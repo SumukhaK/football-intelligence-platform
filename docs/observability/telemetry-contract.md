@@ -1,6 +1,6 @@
 # Telemetry contract
 
-Version: 1.1.0
+Version: 1.2.0
 
 This is the agreement between the backend (which writes telemetry) and the ops console (which reads it). The backend may only emit events listed here, with the fields listed here. The console may only rely on what is listed here. Any change bumps the version: a new optional field or a new event is a minor bump; a renamed or removed field is a major bump.
 
@@ -26,7 +26,7 @@ Every log line the backend writes is one JSON object on one line, written to std
 | `service` | string | `football-api` |
 | `revision` | string or null | Value of the `K_REVISION` environment variable that Cloud Run sets; null locally |
 | `api_version` | string | Settings `api_version`, for example `2.0.0` |
-| `contract_version` | string | `1.1.0` |
+| `contract_version` | string | `1.2.0` |
 | `attributes` | object | The event's fields from the catalogue (section 3). Empty object for a plain log line |
 
 ### Fields on error lines only
@@ -69,7 +69,7 @@ Durations are integers in milliseconds, named `duration_ms`.
 | `auth.event` | INFO, WARNING for `failed`, `locked_out`, `blocked` | An account action finishes | `action` (`sign_in`, `sign_out`, `redeem_invite`, `consent`, `strike`), `outcome` (`ok`, `failed`, `locked_out`, `blocked`, `consent_required`, `invalid_invite`, `invite_used`, `invite_expired`, `weak_password`, `not_signed_in`), `user_ref` (optional, only when the account is known) |
 | `refresh.run` | INFO when ok, WARNING when failed | Each daily refresh attempt finishes | `status` (`ok`, `failed`), `duration_ms`, `dataset` (file name or null), `error` (string or null) |
 | `data.freshness` | INFO | After match data loads, and after each refresh | `competition`, `matches_through` (ISO date or null), `age_hours` (number or null) |
-| `assistant.answer` | INFO | Each chat answer is returned | `path` (`router`, `model`, `model_with_tools`), `question_chars` (int), `retrieved_count` (int), `top_score` (number or null), `confidence` (number), `tool_rounds` (int), `model`, `prompt_tokens` (int or null), `completion_tokens` (int or null), `cost_usd` (number or null), `duration_ms`; optional `sources` (retrieved document names) and `cited` (what the answer cited, such as `tool predict_match`) (ADR 029); optional `history_turns` and `history_tokens` (earlier messages sent with the question, ADR 030); optional `user_ref` |
+| `assistant.answer` | INFO | Each chat answer is returned | `path` (`router`, `model`, `model_with_tools`), `question_chars` (int), `retrieved_count` (int), `top_score` (number or null), `confidence` (number), `tool_rounds` (int), `model`, `prompt_tokens` (int or null), `completion_tokens` (int or null), `cost_usd` (number or null), `duration_ms`; optional `sources` (retrieved document names) and `cited` (what the answer cited, such as `tool predict_match`) (ADR 029); optional `history_turns` and `history_tokens` (earlier messages sent with the question, ADR 030); optional `user_ref`; optional `ttft_ms` (int or null: milliseconds from the request to the first `delta`, null when none was sent) and `streamed` (bool: the answer went out on `POST /v2/assistant/chat/stream`), added in 1.2.0 (ADR 037) |
 | `assistant.tool` | INFO when ok, WARNING when error | Each tool call finishes | `tool` (tool name), `status` (`ok`, `error`), `duration_ms`, `error` (string or null: the ToolError message), `user_ref` (optional) |
 | `assistant.abstain` | INFO | The answer says the assistant does not know | `reason` (`no_retrieval`, `low_score`, `model_declined`), `user_ref` (optional) |
 | `dependency.call` | INFO when ok, WARNING when failed | Each attempt of an outbound call | `dependency` (`ollama_chat`, `ollama_embed`, `football_data`, `openfootball`, `workers_ai`), `operation`, `status` (`ok`, `timeout`, `http_error`, `connection_error`, `error`), `http_status` (int or null), `attempt` (int, starts at 1), `duration_ms` |
