@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -58,10 +58,10 @@ class _Reply:
     """One scripted streamed HTTP response."""
 
     def __init__(
-        self, status: int = 200, lines: list[str | Exception] | None = None
+        self, status: int = 200, lines: Sequence[str | Exception] = ()
     ) -> None:
         self.status_code = status
-        self._lines = lines or []
+        self._lines = lines
         self.closed = False
 
     def raise_for_status(self) -> None:
