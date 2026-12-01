@@ -106,12 +106,17 @@ class StreamingAnswerer:
             return
         prepared = self._preparer.prepare(self._checked(question), history)
         first_text: float | None = None
-        for event in self._events(generator, prepared, checked=bool(history)):
-            if first_text is None and isinstance(event, Delta):
-                first_text = self._clock()
-            if isinstance(event, Final):
-                self._log(question, event.response, prepared, first_text)
-            yield event
+        events = self._events(generator, prepared, checked=bool(history))
+        try:
+            for event in events:
+                if first_text is None and isinstance(event, Delta):
+                    first_text = self._clock()
+                if isinstance(event, Final):
+                    self._log(question, event.response, prepared, first_text)
+                yield event
+        finally:
+            # Closing this generator must close the model stream at once, not at GC.
+            events.close()
 
     def _events(
         self, generator: StreamingGenerator, prepared: PreparedTurn, checked: bool
