@@ -173,9 +173,7 @@ def test_joined_text_equals_chat_content_for_the_same_reply() -> None:
     """The streamed text joined together is what chat() returns."""
     with _stream_with(_FakeStream(_ANSWER)):
         streamed = "".join(
-            p.text
-            for p in _generator().chat_stream([], [])
-            if isinstance(p, TextPiece)
+            p.text for p in _generator().chat_stream([], []) if isinstance(p, TextPiece)
         )
     reply = SimpleNamespace(
         message=SimpleNamespace(content="Arsenal are favourites.", tool_calls=None),
