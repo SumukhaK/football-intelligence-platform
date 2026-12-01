@@ -10,15 +10,18 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Generator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
+from opentelemetry.trace import StatusCode
+
 from assistant.embeddings.embedder import Embedder
-from assistant.generation.generator import ChatTurn
+from assistant.generation.generator import ChatTurn, ToolCall
 from assistant.generation.generator import Generator as TextGenerator
 from assistant.generation.streaming import (
     StreamingGenerator,
+    StreamPiece,
     TextPiece,
     ToolCallsPiece,
     UsagePiece,
@@ -34,6 +37,8 @@ from assistant.services.assistant_service import (
     _build_sources,
     _compute_confidence,
     _routed_reply,
+    ask_again,
+    grounding_sources,
 )
 from assistant.services.stream_gate import GateStep, StreamGate
 from assistant.services.tool_runner import ToolRunner
@@ -45,7 +50,7 @@ from shared.telemetry.tracing import tracer
 
 logger = logging.getLogger(__name__)
 # What one streamed model call returns to the round loop.
-_Round = Generator[AnswerEvent, None, ChatTurn]
+_Round = Generator[AnswerEvent, None, tuple[ChatTurn, list[str]]]
 
 
 class StreamingAnswerer:
@@ -65,22 +70,13 @@ class StreamingAnswerer:
         min_relevance: float = DEFAULT_MIN_RELEVANCE,
     ) -> None:
         """Take the same arguments as ``AssistantService``."""
-        self._service = AssistantService(
-            embedder,
-            generator,
-            store,
-            model_name,
-            top_k,
-            tools,
-            today,
-            router,
-            clock,
-            min_relevance,
-        )
+        parts = (embedder, generator, store, model_name, top_k, tools, today)
+        self._service = AssistantService(*parts, router, clock, min_relevance)
         self._generator = generator
         self._store = store
         self._model_name = model_name
         self._tools = tuple(tools)
+        self._clock = clock
         self._tool_runner = ToolRunner(self._tools, clock)
         self._preparer = TurnPreparer(
             embedder,
@@ -109,12 +105,53 @@ class StreamingAnswerer:
             yield Final(response)
             return
         prepared = self._preparer.prepare(self._checked(question), history)
+        first_text: float | None = None
+        for event in self._events(generator, prepared, checked=bool(history)):
+            if first_text is None and isinstance(event, Delta):
+                first_text = self._clock()
+            if isinstance(event, Final):
+                self._log(question, event.response, prepared, first_text)
+            yield event
+
+    def _events(
+        self, generator: StreamingGenerator, prepared: PreparedTurn, checked: bool
+    ) -> Generator[AnswerEvent]:
+        """The answer's events; a follow-up with invented numbers is asked again.
+
+        ``checked`` follows ``_recheck``'s rule: only a follow-up's numbers
+        are checked, and only once.
+        """
         if prepared.routed_reply is not None:
             yield Delta(prepared.routed_reply)
             yield Final(_routed_reply(prepared.routed_reply))
             return
-        answer = yield from self._rounds(generator, prepared)
+        answer, invented = yield from self._rounds(generator, prepared, checked)
+        if invented:
+            ask_again(prepared.messages, answer, invented)
+            yield Reset("grounding")
+            answer, _ = yield from self._rounds(generator, prepared, False)
         yield Final(self._response(answer, prepared))
+
+    def _log(
+        self,
+        question: str,
+        response: AssistantResponse,
+        prepared: PreparedTurn,
+        first_text: float | None,
+    ) -> None:
+        """Log ``assistant.answer`` as ``chat()`` does, plus the stream's timing."""
+        ttft_ms = None
+        if first_text is not None:
+            ttft_ms = round((first_text - prepared.stats.started) * 1000)
+        self._service.log_answer(
+            question,
+            response,
+            prepared.retrieved,
+            prepared.stats,
+            routed=prepared.routed_reply is not None,
+            ttft_ms=ttft_ms,
+            streamed=True,
+        )
 
     def _checked(self, question: str) -> str:
         """The question as ``chat()`` accepts it, or ``chat()``'s exception."""
@@ -129,14 +166,19 @@ class StreamingAnswerer:
         return question
 
     def _rounds(
-        self, generator: StreamingGenerator, prepared: PreparedTurn
-    ) -> Generator[AnswerEvent, None, str]:
-        """Let the model call tools, round by round, as ``_answer`` does."""
+        self, generator: StreamingGenerator, prepared: PreparedTurn, checked: bool
+    ) -> Generator[AnswerEvent, None, tuple[str, list[str]]]:
+        """Let the model call tools, round by round, as ``_answer`` does.
+
+        Returns the answer and any invented numbers that stopped it.
+        """
         schemas = [tool.schema() for tool in self._tools]
         for round_ in range(1, _MAX_TOOL_ROUNDS + 1):
-            step = yield from self._round(generator, prepared, schemas, round_)
-            if not step.tool_calls:
-                return step.content
+            step, invented = yield from self._round(
+                generator, prepared, schemas, round_, checked
+            )
+            if invented or not step.tool_calls:
+                return step.content, invented
             self._tool_runner.run_calls(
                 prepared.messages, step.tool_calls, prepared.stats, step.content
             )
@@ -149,8 +191,8 @@ class StreamingAnswerer:
             cause="tool_round_limit",
         )
         final = _MAX_TOOL_ROUNDS + 1
-        step = yield from self._round(generator, prepared, [], final)
-        return step.content
+        step, invented = yield from self._round(generator, prepared, [], final, checked)
+        return step.content, invented
 
     def _round(
         self,
@@ -158,31 +200,35 @@ class StreamingAnswerer:
         prepared: PreparedTurn,
         schemas: list[dict[str, Any]],
         round_: int,
+        checked: bool,
     ) -> _Round:
-        """Stream one model call in its span; reset if text came before a tool."""
+        """Stream one model call in its span; reset if text came before a tool.
+
+        Returns the model's turn and any invented numbers that stopped it.
+        """
         # Not the current span: it stays open across yields to the caller.
         span = tracer().start_span("assistant.generate")
         span.set_attribute("round", round_)
         span.set_attribute("model", self._model_name)
+        sources = grounding_sources(prepared.messages) if checked else None
+        gate, reply = StreamGate(sources), _Reply()
         pieces = generator.chat_stream(prepared.messages, schemas)
-        gate, text, calls, shown = StreamGate(None), "", [], False
         try:
             for piece in pieces:
-                if isinstance(piece, TextPiece):
-                    text += piece.text
-                    shown = (yield from _released(gate.feed(piece.text))) or shown
-                elif isinstance(piece, ToolCallsPiece):
-                    calls += piece.calls
-                elif isinstance(piece, UsagePiece):
-                    _add_usage(prepared.stats, piece)
+                if not (yield from reply.take(piece, gate, prepared.stats)):
+                    break
+        except Exception as exc:
+            span.record_exception(exc)
+            span.set_status(StatusCode.ERROR, type(exc).__name__)
+            raise
         finally:
             pieces.close()
             span.end()
-        if calls and shown:
+        if not reply.invented and reply.calls and reply.shown:
             yield Reset("tool_call")
-        elif not calls:
-            yield from _released(gate.finish())
-        return ChatTurn(text, calls)
+        elif not reply.invented and not reply.calls:
+            yield from reply.finish(gate)
+        return ChatTurn(reply.text, reply.calls), reply.invented
 
     def _response(self, answer: str, prepared: PreparedTurn) -> AssistantResponse:
         """The answer by ``AssistantService._response()``'s rules, with its tokens."""
@@ -199,12 +245,41 @@ class StreamingAnswerer:
         )
 
 
-def _released(step: GateStep) -> Generator[AnswerEvent, None, bool]:
-    """Yield the gate's release as a ``Delta``; True when something went out."""
-    if step.release:
-        yield Delta(step.release)
+@dataclass
+class _Reply:
+    """What one streamed model call has said so far."""
+
+    text: str = ""
+    calls: list[ToolCall] = field(default_factory=list)
+    shown: bool = False
+    invented: list[str] = field(default_factory=list)
+
+    def take(
+        self, piece: StreamPiece, gate: StreamGate, stats: TurnStats
+    ) -> Generator[AnswerEvent, None, bool]:
+        """Use one piece; False when invented numbers stop the reply."""
+        if isinstance(piece, TextPiece):
+            self.text += piece.text
+            return (yield from self._release(gate.feed(piece.text)))
+        if isinstance(piece, ToolCallsPiece):
+            self.calls += piece.calls
+        else:
+            _add_usage(stats, piece)
         return True
-    return False
+
+    def finish(self, gate: StreamGate) -> Generator[AnswerEvent, None, bool]:
+        """Release what the gate still holds at the end of the reply."""
+        return (yield from self._release(gate.finish()))
+
+    def _release(self, step: GateStep) -> Generator[AnswerEvent, None, bool]:
+        """Yield the gate's release; False when it found invented numbers."""
+        if step.ungrounded:
+            self.invented = step.ungrounded
+            return False
+        if step.release:
+            self.shown = True
+            yield Delta(step.release)
+        return True
 
 
 def _add_usage(stats: TurnStats, piece: UsagePiece) -> None:

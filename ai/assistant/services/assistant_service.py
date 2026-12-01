@@ -126,7 +126,7 @@ class AssistantService:
         turn, retrieved = prepared.stats, prepared.retrieved
         if prepared.routed_reply is not None:
             response = _routed_reply(prepared.routed_reply)
-            self._log_answer(question, response, [], turn, routed=True)
+            self.log_answer(question, response, [], turn, routed=True)
             return response
         answer = self._answer(prepared.messages, turn)
         if history:
@@ -135,7 +135,7 @@ class AssistantService:
             self._response(answer, retrieved),
             tokens_used=plus(turn.prompt_tokens, turn.completion_tokens),
         )
-        self._log_answer(question, response, retrieved, turn, routed=False)
+        self.log_answer(question, response, retrieved, turn, routed=False)
         return response
 
     def _recheck(
@@ -147,40 +147,24 @@ class AssistantService:
         number instead of calling the tool again (ADR 030). The sources are
         this turn's user message and tool results, never earlier answers.
         """
-        sources = [m["content"] for m in messages if m["role"] in ("user", "tool")]
-        invented = ungrounded_numbers(answer, sources)
+        invented = ungrounded_numbers(answer, grounding_sources(messages))
         if not invented:
             return answer
-        emit(
-            logger,
-            EventName.GUARDRAIL_EVENT,
-            "A follow-up answer used numbers no tool returned; asking again",
-            kind="grounding",
-            outcome="retried",
-        )
-        messages.append({"role": "assistant", "content": answer})
-        messages.append(
-            {
-                "role": "user",
-                "content": f"These numbers came from no tool in this turn: "
-                f"{', '.join(invented)}. Call the tool again and answer with "
-                "its numbers only.",
-            }
-        )
+        ask_again(messages, answer, invented)
         return self._answer(messages, turn)
 
-    def _log_answer(
+    def log_answer(
         self,
         question: str,
         response: AssistantResponse,
         retrieved: list[RetrievedDoc],
         turn: TurnStats,
         routed: bool,
+        ttft_ms: int | None = None,
+        streamed: bool = False,
     ) -> None:
-        """Log ``assistant.answer``, and ``assistant.abstain`` for a refusal."""
-        path = "router" if routed else "model"
-        if turn.tools_run:
-            path = "model_with_tools"
+        """Log ``assistant.answer``, with ``ttft_ms`` and ``streamed`` (ADR 037)."""
+        path = "model_with_tools" if turn.tools_run else "router" if routed else "model"
         emit(
             logger,
             EventName.ASSISTANT_ANSWER,
@@ -200,15 +184,11 @@ class AssistantService:
             cited=cited_sources(response.answer),
             history_turns=turn.history_turns,
             history_tokens=turn.history_chars // 4,
+            ttft_ms=ttft_ms,
+            streamed=streamed,
         )
         if _NO_INFO_MARKER in response.answer:
-            reason = "model_declined" if retrieved or turn.rounds else "no_retrieval"
-            emit(
-                logger,
-                EventName.ASSISTANT_ABSTAIN,
-                "The answer says the assistant does not know",
-                reason=reason,
-            )
+            _log_abstain(bool(retrieved or turn.rounds))
 
     def _response(
         self, answer: str, retrieved: list[RetrievedDoc]
@@ -257,6 +237,41 @@ class AssistantService:
 
 class VectorStoreEmptyError(RuntimeError):
     """Raised when the vector store has not been populated."""
+
+
+def _log_abstain(had_material: bool) -> None:
+    """Log ``assistant.abstain`` for an answer that says it does not know."""
+    emit(
+        logger,
+        EventName.ASSISTANT_ABSTAIN,
+        "The answer says the assistant does not know",
+        reason="model_declined" if had_material else "no_retrieval",
+    )
+
+
+def grounding_sources(messages: list[dict[str, Any]]) -> list[str]:
+    """What a follow-up's numbers may come from: user messages and tool results."""
+    return [m["content"] for m in messages if m["role"] in ("user", "tool")]
+
+
+def ask_again(messages: list[dict[str, Any]], answer: str, invented: list[str]) -> None:
+    """Log the grounding retry and ask the model for the tools' numbers only."""
+    emit(
+        logger,
+        EventName.GUARDRAIL_EVENT,
+        "A follow-up answer used numbers no tool returned; asking again",
+        kind="grounding",
+        outcome="retried",
+    )
+    messages.append({"role": "assistant", "content": answer})
+    messages.append(
+        {
+            "role": "user",
+            "content": f"These numbers came from no tool in this turn: "
+            f"{', '.join(invented)}. Call the tool again and answer with "
+            "its numbers only.",
+        }
+    )
 
 
 def _routed_reply(reply: str) -> AssistantResponse:
