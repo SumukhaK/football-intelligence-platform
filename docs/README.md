@@ -72,6 +72,7 @@ Maintained by the project architect. The implementation engineer updates documen
 | [Hosted Assistant Evals](reports/hosted-assistant-evals.md) | Workers AI models and index cut-off measured with both assistant evals |
 | [Hosting Baseline](reports/hosting-baseline.md) | Checks, image size, boot time per component and memory of the API image |
 | [UI/UX Review](reports/ui-ux-review.md) | App review against mobile design guidelines |
+| [Assistant Streaming Spike](reports/assistant-streaming-spike.md) | Whether Ollama, Workers AI, Cloud Run and FastAPI can stream assistant answers (issue #175) |
 
 ### Demos
 
