@@ -56,25 +56,38 @@ class _Usage:
     """What a stream has used so far, to charge it when it stops early."""
 
     stats: TurnStats | None = None
-    shown_chars: int = 0
+    # Characters shown since the model last reported its completion tokens.
+    unreported_chars: int = 0
+    _seen_completion: int | None = None
 
     def track(self, stats: TurnStats) -> None:
         """Keep the answerer's live usage counts."""
         self.stats = stats
 
-    def tokens(self) -> int | None:
-        """Prompt tokens plus completion tokens, or characters / 4 when unreported.
+    def shown(self, text: str) -> None:
+        """Count text sent to the user."""
+        self._sync()
+        self.unreported_chars += len(text)
 
-        None when the model reported nothing, which the budget charges as a
-        typical answer (ADR 036).
+    def tokens(self) -> int | None:
+        """Reported tokens plus characters shown since the last report, / 4.
+
+        None when the model reported nothing at all, which the budget charges
+        as a typical answer (ADR 036).
         """
+        self._sync()
         prompt = self.stats.prompt_tokens if self.stats else None
         completion = self.stats.completion_tokens if self.stats else None
         if prompt is None and completion is None:
             return None
-        if completion is None:
-            completion = self.shown_chars // 4
-        return (prompt or 0) + completion
+        return (prompt or 0) + (completion or 0) + self.unreported_chars // 4
+
+    def _sync(self) -> None:
+        """A new completion report covers the text shown before it."""
+        completion = self.stats.completion_tokens if self.stats else None
+        if completion != self._seen_completion:
+            self._seen_completion = completion
+            self.unreported_chars = 0
 
 
 class ChatStreamService:
@@ -124,7 +137,7 @@ class ChatStreamService:
                 elif isinstance(event, Reset):
                     yield SseReset(event.reason)
                 elif isinstance(event, Delta):
-                    usage.shown_chars += len(event.text)
+                    usage.shown(event.text)
                     yield SseDelta(event.text)
         except Exception as exc:
             finished = True
@@ -152,9 +165,11 @@ class ChatStreamService:
             model=result.model,
             retrieved_count=result.retrieved_count,
         )
-        self._chat.charge(user, result.tokens_used, response)
-        self._chat.save_question(user, request, "answered", response.model)
-        return self._chat.signed(response, _who(user), request)
+        # Signed first: if signing fails, the error path charges, and only once.
+        signed = self._chat.signed(response, _who(user), request)
+        self._chat.charge(user, result.tokens_used, signed)
+        self._chat.save_question(user, request, "answered", signed.model)
+        return signed
 
 
 def _who(user: User | None) -> str:
