@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
@@ -42,21 +41,28 @@ def _chunk(
 
 
 class _FakeStream:
-    """A scripted Ollama stream that records whether it was closed."""
+    """A scripted Ollama stream; only an explicit close() marks it closed."""
 
     def __init__(self, chunks: list[Any], fail_after: int | None = None) -> None:
-        self._chunks = chunks
+        self._chunks = list(chunks)
         self._fail_after = fail_after
+        self._index = 0
         self.closed = False
 
-    def __iter__(self) -> Iterator[Any]:
-        try:
-            for i, chunk in enumerate(self._chunks):
-                if self._fail_after is not None and i == self._fail_after:
-                    raise ConnectionError("connection reset")
-                yield chunk
-        finally:
-            self.closed = True
+    def __iter__(self) -> _FakeStream:
+        return self
+
+    def __next__(self) -> Any:
+        if self._fail_after is not None and self._index == self._fail_after:
+            raise ConnectionError("connection reset")
+        if self._index >= len(self._chunks):
+            raise StopIteration
+        self._index += 1
+        return self._chunks[self._index - 1]
+
+    def close(self) -> None:
+        """Close the stream, as Ollama's iterator would."""
+        self.closed = True
 
 
 def _generator() -> OllamaGenerator:
