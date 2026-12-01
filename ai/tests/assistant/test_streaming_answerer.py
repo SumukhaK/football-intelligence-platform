@@ -154,8 +154,11 @@ _TWO_ROUNDS: list[Round] = [
     [ToolCallsPiece([_CALL]), _usage()],
     [TextPiece("Arsenal at 47%."), _usage()],
 ]
+_TOOL_ROUND: Round = [ToolCallsPiece([_CALL]), _usage()]
 _ROUND_LIMIT: list[Round] = [
-    *([[ToolCallsPiece([_CALL]), _usage()]] * 3),
+    _TOOL_ROUND,
+    _TOOL_ROUND,
+    _TOOL_ROUND,
     [TextPiece("Best guess: Arsenal."), _usage()],
 ]
 
