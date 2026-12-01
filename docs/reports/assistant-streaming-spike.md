@@ -65,10 +65,9 @@ round2: events 58, text_chars 193, first_text_s 0.69, usage {"prompt_tokens":113
   60
   ```
   The timeout counts the whole stream, so a streamed answer has the same 60 s budget as `POST /v2/assistant/chat` today. No change needed.
-- **Disconnects:** Google's [Troubleshoot Cloud Run issues](https://docs.cloud.google.com/run/docs/troubleshooting) page, section "Client disconnect does not propagate to Cloud Run", says that over HTTP/1.1 the container is not told when the client goes away; WebSockets or HTTP/2 end to end are needed for that. Staging serves HTTP/1.1 to the container (the default).
+- **Disconnects:** Google's [Troubleshoot Cloud Run issues](https://docs.cloud.google.com/run/docs/troubleshooting) page, section "Client disconnect does not propagate to Cloud Run", says: "When you use HTTP/1.1 on Cloud Run, client disconnect events are not propagated to the Cloud Run container." Its fix is to "use Websockets or HTTP/2.0, which propagate client disconnects". Staging serves HTTP/1.1 to the container (the default).
 
 **Fallback for the disconnect gap** (C01 decides in ADR 037):
-
 - **A. Accept it (recommended).** On Cloud Run a cancelled stream runs to the end, bounded by `max_tokens` (1024) and the 60 s timeout. The answer is charged and stored as a normal answer, because the server cannot tell. Locally (no proxy) duty 4 still works as written. ADR 037 should say this, and E01 checks it on staging. Contract text stays as it is, with a note in ADR 037.
 - **B. HTTP/2 end to end.** Uvicorn cannot serve HTTP/2 cleartext, so this needs a new server dependency (for example Hypercorn) and a Dockerfile and runbook change. Too much for this feature.
 
@@ -79,8 +78,8 @@ Throwaway app (appendix) on FastAPI 0.138.2, Starlette 1.3.1, uvicorn 0.49.0. A 
 ```
 $ curl -sN --max-time 1 -X POST localhost:8766/stream > /dev/null; echo "curl exit $?"
 curl exit 28
---- server log 12 s after disconnect
-INFO:     127.0.0.1:59976 - "POST /stream HTTP/1.1" 200 OK
+--- server log 12 s after both requests
+INFO:     127.0.0.1:60370 - "POST /stream HTTP/1.1" 200 OK
 ```
 
 The generator neither finished nor ran its `finally`: Starlette stops pulling a sync iterator it runs in a thread pool, but never calls `close()` on it. So a model call inside it would hang open until garbage collection. **Answer: no.**
@@ -88,14 +87,14 @@ The generator neither finished nor ran its `finally`: Starlette stops pulling a 
 Fallback tested on the same server: an async generator that pulls the sync one with `iterate_in_threadpool` and calls `gen.close()` in its own `finally`.
 
 ```
-$ curl -sN --max-time 1 -X POST localhost:8767/stream-closing > /dev/null; echo "curl exit $?"
+$ curl -sN --max-time 1 -X POST localhost:8766/stream-closing > /dev/null; echo "curl exit $?"
 curl exit 28
-INFO:     127.0.0.1:59995 - "POST /stream-closing HTTP/1.1" 200 OK
-generator: GeneratorExit after 1 events
-generator: finally ran after 1 events
+INFO:     127.0.0.1:60373 - "POST /stream-closing HTTP/1.1" 200 OK
+generator: GeneratorExit after 3 events
+generator: finally ran after 3 events
 ```
 
-This works: the sync generator gets `GeneratorExit` and its `finally` runs at once. B09 (stream service) and B10 (endpoint) should hand `StreamingResponse` this wrapper, not the bare sync generator, and a B10 test should prove the `finally` runs. One caution for B09: if Starlette cancels while the thread is still inside the generator (a slow model piece), `close()` raises `ValueError: generator already executing`; B09 must handle that case and test it.
+This works: the sync generator gets `GeneratorExit` and its `finally` runs at once. B09 (stream service) and B10 (endpoint) should hand `StreamingResponse` this wrapper, not the bare sync generator, and a B10 test should prove the `finally` runs. A slow model piece only delays the stop: `iterate_in_threadpool` does not abandon the thread on cancel, so the wrapper's `finally` waits for the `next()` in progress and `close()` never meets a running generator. With `time.sleep(3)` per event: `curl exit 28 at 11:51:38`, then `generator: finally ran after 1 events at 11:51:40`, no traceback. B09 must test "slow piece, then disconnect: `finally` runs once the piece returns, no exception".
 
 ## Appendix: throwaway scripts
 Not in Git; condensed from what ran. Save outside the repo and run from `ai/` with `PYTHONPATH=.`. `spike_models.py` (questions 1 and 2):
