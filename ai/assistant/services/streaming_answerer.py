@@ -90,12 +90,16 @@ class StreamingAnswerer:
         )
 
     def answer(
-        self, question: str, history: Sequence[dict[str, str]] = ()
+        self,
+        question: str,
+        history: Sequence[dict[str, str]] = (),
+        on_usage: Callable[[TurnStats], None] | None = None,
     ) -> Generator[AnswerEvent]:
         """Yield ``Delta`` and ``Reset`` events, then one ``Final``.
 
         Raises the same errors as ``AssistantService.chat()``. Closing the
-        generator early closes the model's stream.
+        generator early closes the model's stream. ``on_usage`` gets the
+        turn's live usage counts, so a caller can charge a stopped answer.
         """
         generator = self._generator
         if not self._tools or not isinstance(generator, StreamingGenerator):
@@ -105,6 +109,8 @@ class StreamingAnswerer:
             yield Final(response)
             return
         prepared = self._preparer.prepare(self._checked(question), history)
+        if on_usage is not None:
+            on_usage(prepared.stats)
         first_text: float | None = None
         events = self._events(generator, prepared, checked=bool(history))
         try:

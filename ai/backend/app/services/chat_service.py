@@ -78,8 +78,8 @@ class ChatService:
             response, outcome = check.refusal.response, check.refusal.outcome
         else:
             response, outcome = self._answer(request, user, check.history)
-        self._save_question(user, request, outcome, response.model)
-        return self._signed(response, who, request)
+        self.save_question(user, request, outcome, response.model)
+        return self.signed(response, who, request)
 
     def precheck(self, request: ChatRequest, user: User | None) -> Precheck:
         """Run the history, safety and budget checks that come before any answer.
@@ -131,29 +131,32 @@ class ChatService:
             model=result.model,
             retrieved_count=result.retrieved_count,
         )
-        if self._budget is not None and user is not None:
-            self._settle(self._budget, user.email, result.tokens_used, response)
+        self.charge(user, result.tokens_used, response)
         return response, "answered"
 
-    def _settle(
+    def charge(
         self,
-        budget: AssistantBudget,
-        email: str,
+        user: User | None,
         tokens: int | None,
-        response: ChatResponse,
+        response: ChatResponse | None = None,
     ) -> None:
-        """Charge the answer and add what is left; a store error never loses it."""
+        """Charge an answer to a signed-in user's budgets; a store error never loses it.
+
+        With ``response``, what is left today is added to it (ADR 036).
+        """
+        if self._budget is None or user is None:
+            return
         try:
-            budget.charge(email, tokens)
-            allowance = budget.allowance(email)
+            self._budget.charge(user.email, tokens)
+            allowance = self._budget.allowance(user.email)
         except Exception as exc:  # noqa: BLE001 — any store failure is logged
             logger.warning("Budget update failed: %s", type(exc).__name__, exc_info=exc)
             return
-        if allowance is not None:
+        if allowance is not None and response is not None:
             response.questions_left = allowance.questions_left
             response.resets_at = allowance.resets_at
 
-    def _save_question(
+    def save_question(
         self, user: User | None, request: ChatRequest, outcome: str, model: str
     ) -> None:
         """Store the question for an opted-in user; a failure never fails the chat."""
@@ -188,7 +191,7 @@ class ChatService:
             )
         return checked
 
-    def _signed(
+    def signed(
         self, response: ChatResponse, who: str, request: ChatRequest
     ) -> ChatResponse:
         """``response`` with the signature the app sends back next turn."""
