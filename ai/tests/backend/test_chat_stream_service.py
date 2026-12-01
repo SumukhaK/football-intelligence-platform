@@ -13,7 +13,7 @@ from assistant.services.answer_events import AnswerEvent, Delta, Final, Reset
 from assistant.services.assistant_service import AssistantResponse
 from assistant.services.turn import TurnStats
 from backend.app.exceptions import AssistantNotAvailableError
-from backend.app.schemas.assistant import ChatRequest
+from backend.app.schemas.assistant import ChatRequest, FavouriteTeam
 from backend.app.services.account_service import AccountService
 from backend.app.services.account_store import JsonAccountStore, User
 from backend.app.services.chat_history import ChatHistory
@@ -118,7 +118,7 @@ def test_the_answerer_reads_the_question_with_the_favourite_team() -> None:
     answerer = FakeAnswerer([Final(_FINAL)])
     request = ChatRequest(
         message="Will we win?",
-        favourite_team={"team": "Arsenal", "competition": "Premier League"},
+        favourite_team=FavouriteTeam(team="Arsenal", competition="Premier League"),
     )
     list(_service(answerer).stream(request, None))
     assert "I support Arsenal" in answerer.questions[0]
