@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from backend.app.schemas.assistant import ChatRequest
+from backend.app.schemas.assistant import ChatRequest, HistoryTurn
 from backend.app.services.account_service import AccountService
 from backend.app.services.account_store import JsonAccountStore, User
 from backend.app.services.assistant_budget import AssistantBudget, BudgetExhaustedError
@@ -48,12 +48,12 @@ def test_a_safe_question_passes_its_checked_history_through(
         message="And the draw?",
         conversation_id="conv-1234",
         history=[
-            {"role": "user", "content": "Who wins?"},
-            {
-                "role": "assistant",
-                "content": answer,
-                "signature": history.sign(EMAIL, "conv-1234", answer),
-            },
+            HistoryTurn(role="user", content="Who wins?"),
+            HistoryTurn(
+                role="assistant",
+                content=answer,
+                signature=history.sign(EMAIL, "conv-1234", answer),
+            ),
         ],
     )
     assistant = MagicMock()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from assistant.prompting.templates import strip_citations
@@ -21,6 +22,16 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 ASSISTANT_FAILED = "The assistant could not answer just now. Try again."
+
+
+@dataclass(frozen=True)
+class Precheck:
+    """The checks before an answer: a refusal with its outcome, or the history."""
+
+    history: CheckedHistory
+    refusal: ChatResponse | None = None
+    # The ADR 034 outcome of the refusal; None when the question may be answered.
+    outcome: str | None = None
 
 
 class ChatService:
@@ -56,15 +67,25 @@ class ChatService:
                 raises a runtime error (provider down, empty index, etc.).
         """
         who = user.email if user is not None else "anonymous"
-        earlier = self._checked_history(who, request)
-        response, outcome = self._respond(request, user, earlier)
+        check = self.precheck(request, user)
+        if check.refusal is not None and check.outcome is not None:
+            response, outcome = check.refusal, check.outcome
+        else:
+            response, outcome = self._answer(request, user, check.history)
         self._save_question(user, request, outcome, response.model)
         return self._signed(response, who, request)
 
-    def _respond(
-        self, request: ChatRequest, user: User | None, earlier: CheckedHistory
-    ) -> tuple[ChatResponse, str]:
-        """The answer or the refusal, with its ADR 034 outcome."""
+    def precheck(self, request: ChatRequest, user: User | None) -> Precheck:
+        """Run the history, safety and budget checks that come before any answer.
+
+        A harmful question adds a strike exactly as :meth:`chat` does.
+
+        Raises:
+            :class:`BudgetExhaustedError`: When today's budgets are used up.
+            :class:`AssistantNotAvailableError`: When the safety check fails.
+        """
+        who = user.email if user is not None else "anonymous"
+        earlier = self._checked_history(who, request)
         try:
             harmful = (
                 self._safety.harmful_categories(request.message, earlier.user_questions)
@@ -72,21 +93,28 @@ class ChatService:
                 else []
             )
             if harmful:
-                return self._refuse(harmful, user)
-            budget = self._budget if user is not None else None
-            if budget is not None:
-                budget.check(user.email)  # type: ignore[union-attr]
+                refusal, outcome = self._refuse(harmful, user)
+                return Precheck(earlier, refusal, outcome)
+            if self._budget is not None and user is not None:
+                self._budget.check(user.email)
+        except (ValueError, AuthError):
+            raise
+        except Exception as exc:
+            raise _not_available(exc) from exc
+        return Precheck(earlier)
+
+    def _answer(
+        self, request: ChatRequest, user: User | None, earlier: CheckedHistory
+    ) -> tuple[ChatResponse, str]:
+        """The model's answer, charged to the budget, with its ADR 034 outcome."""
+        try:
             result = self._service.chat(  # type: ignore[attr-defined]
                 with_favourite(request), earlier.messages
             )
         except (ValueError, AuthError):
             raise
         except Exception as exc:
-            # Provider errors can name local URLs; log them, never return them.
-            logger.warning(
-                "Assistant call failed: %s", type(exc).__name__, exc_info=exc
-            )
-            raise AssistantNotAvailableError(ASSISTANT_FAILED) from exc
+            raise _not_available(exc) from exc
 
         # Sources and citations go to the logs (assistant.answer), not to
         # users (ADR 029).
@@ -97,6 +125,7 @@ class ChatService:
             model=result.model,
             retrieved_count=result.retrieved_count,
         )
+        budget = self._budget if user is not None else None
         if budget is not None and user is not None:
             self._settle(budget, user.email, result.tokens_used, response)
         return response, "answered"
@@ -200,6 +229,12 @@ def with_favourite(request: ChatRequest) -> str:
         f"{request.message}\n\n(About me: I support {favourite.team} in the "
         f"{favourite.competition}.)"
     )
+
+
+def _not_available(exc: Exception) -> AssistantNotAvailableError:
+    """Log a provider error by type only; it can name local URLs (never returned)."""
+    logger.warning("Assistant call failed: %s", type(exc).__name__, exc_info=exc)
+    return AssistantNotAvailableError(ASSISTANT_FAILED)
 
 
 def _strike_message(strikes: int) -> str:

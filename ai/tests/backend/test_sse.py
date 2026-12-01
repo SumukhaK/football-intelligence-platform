@@ -6,7 +6,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from backend.app.schemas.assistant import ChatResponse
-from backend.app.utils.sse import SseDelta, SseDone, SseError, SseReset, format_event
+from backend.app.utils.sse import (
+    ChatStreamEvent,
+    SseDelta,
+    SseDone,
+    SseError,
+    SseReset,
+    format_event,
+)
 
 FIXTURES = (
     Path(__file__).resolve().parents[3]
@@ -70,7 +77,7 @@ def test_done_is_the_chat_response_json() -> None:
 
 def test_the_answer_fixture_is_rebuilt_byte_for_byte() -> None:
     """The contract's answer.sse comes out of the formatter unchanged."""
-    events = [
+    events: list[ChatStreamEvent] = [
         SseDelta("Arsenal are favourites"),
         SseDelta(" against Chelsea,"),
         SseDelta(" with a 47% chance to win."),
