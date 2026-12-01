@@ -131,14 +131,14 @@ def build_messages(
 
 
 # Matches one citation in the format rule 3 asks for, with the space before it.
-_CITATION = re.compile(r"\s*\[source:\s*([^\]]*)\]")
+CITATION = re.compile(r"\s*\[source:\s*([^\]]*)\]")
 
 
 def cited_sources(answer: str) -> list[str]:
     """The sources an answer cites, in order, each once."""
-    return list(dict.fromkeys(m.strip() for m in _CITATION.findall(answer)))
+    return list(dict.fromkeys(m.strip() for m in CITATION.findall(answer)))
 
 
 def strip_citations(answer: str) -> str:
     """The answer as users read it: citations are logged, not shown."""
-    return _CITATION.sub("", answer).strip()
+    return CITATION.sub("", answer).strip()

@@ -15,7 +15,7 @@ _FOLLOW_UP = ["And the draw?", _TOOL]
 def _run(pieces: list[str], sources: list[str] | None) -> tuple[str, list[str]]:
     """Feed every piece and finish; return what was released and any verdict."""
     gate = StreamGate(sources)
-    released, ungrounded = "", []
+    released, ungrounded = "", list[str]()
     for piece in pieces:
         step = gate.feed(piece)
         released += step.release
@@ -79,9 +79,7 @@ def test_the_same_number_on_a_first_question_is_released() -> None:
 def test_a_number_inside_a_citation_is_checked_like_the_recheck() -> None:
     """The recheck reads the raw answer, citations included; so does the gate."""
     released, ungrounded = _run(["Likely. [source: 2019 report]"], _FOLLOW_UP)
-    assert ungrounded == ungrounded_numbers(
-        "Likely. [source: 2019 report]", _FOLLOW_UP
-    )
+    assert ungrounded == ungrounded_numbers("Likely. [source: 2019 report]", _FOLLOW_UP)
     assert "2019" not in released
 
 
