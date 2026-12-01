@@ -96,6 +96,7 @@ _SAMPLES: list[tuple[str, list[str] | None]] = [
     ("It ended 47.", _FOLLOW_UP),
     ("Unclosed [source: tool predict_match with 47", None),
     ("A 47.1% chance, then 0.4712 exactly [source: tool x].", _FOLLOW_UP),
+    ("Version 1.6.2 out", ["1.6"]),
 ]
 
 
@@ -117,3 +118,9 @@ def test_every_split_agrees_with_the_non_streaming_checks(
             assert ungrounded_numbers(released, sources or []) == [], pieces
         else:
             assert released == strip_citations(answer), pieces
+
+
+def test_an_unclosed_bracket_that_is_not_a_citation_is_released() -> None:
+    """Only a bracket that is or may become [source: is held back."""
+    assert StreamGate(None).feed("See [note").release == "See [note"
+    assert StreamGate(None).feed("See [sou").release == "See"
