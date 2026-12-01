@@ -1,6 +1,6 @@
 # Streaming contract
 
-**Version:** 1.0.0 (25 November 2026). **Owner:** issue C01 copies it into `docs/api.md` and ADR 037; after C01 merges, `docs/api.md` is the source of truth and this file points to it.
+**Version:** 1.0.0 (25 November 2026). **Source of truth:** [`docs/api.md`](../../api.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
 
 This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api.md`.
 

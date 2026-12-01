@@ -16,7 +16,7 @@ Done when: `FootballApiService.chatStream(request)` emits the right events for e
 
 ## Read first
 
-`../contract.md`, `../fixtures/`, ST00's answer 3, `FootballApiService.kt` (`guarded`, `decode`, `toError`, `errorKindFor`), `HttpClientFactory.kt` (the `Logging` plugin is at `LogLevel.BODY`, which reads the whole body before handing it over), `NetworkConfig.kt`, `core-model/.../Chat.kt`.
+`../contract.md`, `../fixtures/`, ST00's answer 3, `FootballApiService.kt` (`guarded`, `decode`, `toError`, `errorKindFor`), `HttpClientFactory.kt` (the `Logging` plugin is at `LogLevel.BODY`; the M01 spike showed it delays the request by about 1 s and logs the whole answer after the stream ends, though lines still arrive live), `NetworkConfig.kt`, `core-model/.../Chat.kt`.
 
 ## Design (follow it)
 
@@ -40,7 +40,7 @@ enum class ResetReason { TOOL_CALL, GROUNDING, OTHER }
   - Stream ends without `done` or `error` → `Failed(... kind = ErrorKind.OFFLINE)`. Connection exceptions → `Failed(... OFFLINE)` as `guarded` does; `CancellationException` is rethrown.
   - Nothing is emitted after a terminal event.
 - `NetworkConfig.chatStreamTimeoutMs: Long = 90_000L` (an answer with two tool rounds on a cold server can pass 30 s).
-- `HttpClientFactory`: extend the `Logging` filter so `/assistant/chat/stream` is not logged (BODY logging would hold the stream back until it ends).
+- `HttpClientFactory`: extend the `Logging` filter so `/assistant/chat/stream` is not logged (BODY logging delays the request by about 1 s and writes the whole answer to logcat after the stream ends, which breaks I9; see docs/reports/assistant-streaming-spike-android.md).
 - `CachingFootballApiService.chatStream` delegates; chat is never cached.
 - The stream request is never retried (`installGetRetry` only retries GET; keep it so).
 
