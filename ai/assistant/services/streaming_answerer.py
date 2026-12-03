@@ -235,6 +235,8 @@ class StreamingAnswerer:
         finally:
             pieces.close()
             span.end()
+        if reply.invented and not reply.reported:
+            _add_usage(prepared.stats, _estimated_usage(prepared.messages, reply.text))
         if not reply.invented and reply.calls and reply.shown:
             yield Reset("tool_call")
         elif not reply.invented and not reply.calls:
@@ -264,6 +266,8 @@ class _Reply:
     calls: list[ToolCall] = field(default_factory=list)
     shown: bool = False
     invented: list[str] = field(default_factory=list)
+    # Whether the provider reported this reply's usage before it ended.
+    reported: bool = False
 
     def take(
         self, piece: StreamPiece, gate: StreamGate, stats: TurnStats
@@ -275,6 +279,7 @@ class _Reply:
         if isinstance(piece, ToolCallsPiece):
             self.calls += piece.calls
         else:
+            self.reported = True
             _add_usage(stats, piece)
         return True
 
@@ -291,6 +296,16 @@ class _Reply:
             self.shown = True
             yield Delta(step.release)
         return True
+
+
+def _estimated_usage(messages: list[dict[str, Any]], text: str) -> UsagePiece:
+    """A stopped round's usage: its messages and its text, characters / 4 (#215).
+
+    The gate closes the stream before the provider reports the round's usage,
+    so it is estimated the way an unreported count is elsewhere.
+    """
+    prompt_chars = sum(len(str(message.get("content") or "")) for message in messages)
+    return UsagePiece(prompt_chars // 4, len(text) // 4, None)
 
 
 def _add_usage(stats: TurnStats, piece: UsagePiece) -> None:

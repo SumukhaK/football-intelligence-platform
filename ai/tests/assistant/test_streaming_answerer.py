@@ -421,7 +421,9 @@ def test_a_stopped_round_is_counted_as_an_estimate(sample_docs: list[Document]) 
     assert used > retry + stopped_text
 
 
-def test_a_round_that_reported_usage_is_not_estimated(sample_docs: list[Document]) -> None:
+def test_a_round_that_reported_usage_is_not_estimated(
+    sample_docs: list[Document],
+) -> None:
     """Without a stop, only reported usage counts."""
     kwargs, _, _ = _parts(sample_docs, _ONE_ROUND)
     answered = list(StreamingAnswerer(**kwargs).answer("Will Arsenal win?"))
