@@ -14,6 +14,7 @@ chat provider. Run from ``ai/``:
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from typing import Any
 from assistant.grounding import matches, numbers_in, ungrounded_numbers
 from backend.app.config import DEFAULT_DRAW_POSSIBLE_THRESHOLD
 from evaluation.assistant_season import mentions
+from evaluation.stream_client import StreamAsker
 
 Turns = list[dict[str, str]]
 
@@ -39,26 +41,28 @@ class ConversationResult:
 class Chat:
     """Sends questions with the signed history the app would keep."""
 
-    def __init__(self, client: Any, conversation_id: str) -> None:
-        """Talk to ``client`` (a TestClient) in conversation ``conversation_id``."""
+    def __init__(
+        self, client: Any, conversation_id: str, asker: StreamAsker | None = None
+    ) -> None:
+        """Talk to ``client`` (a TestClient) in conversation ``conversation_id``.
+
+        With ``asker`` each question goes through the stream endpoint.
+        """
         self._client = client
         self._id = conversation_id
+        self._asker = asker
         self.history: Turns = []
         self.favourite: dict[str, str] | None = None
 
     def ask(self, question: str, history: Turns | None = None) -> dict[str, Any]:
         """Ask ``question`` with the kept history (or ``history``), keep the reply."""
-        response = self._client.post(
-            "/v2/assistant/chat",
-            json={
-                "message": question,
-                "conversation_id": self._id,
-                "history": self.history if history is None else history,
-                "favourite_team": self.favourite,
-            },
-        )
-        response.raise_for_status()
-        reply: dict[str, Any] = response.json()
+        body = {
+            "message": question,
+            "conversation_id": self._id,
+            "history": self.history if history is None else history,
+            "favourite_team": self.favourite,
+        }
+        reply = self._reply(body)
         self.history += [
             {"role": "user", "content": question},
             {
@@ -67,6 +71,15 @@ class Chat:
                 "signature": reply["signature"],
             },
         ]
+        return reply
+
+    def _reply(self, body: dict[str, Any]) -> dict[str, Any]:
+        """The answer to ``body``, streamed when an asker is set."""
+        if self._asker is not None:
+            return self._asker.reply(body)
+        response = self._client.post("/v2/assistant/chat", json=body)
+        response.raise_for_status()
+        reply: dict[str, Any] = response.json()
         return reply
 
 
@@ -224,13 +237,21 @@ def main() -> int:
     from backend.app.config import get_settings  # noqa: PLC0415
     from backend.app.main import create_app  # noqa: PLC0415
 
+    parser = argparse.ArgumentParser(description="Check follow-up questions.")
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Ask through POST /v2/assistant/chat/stream and check each stream.",
+    )
+    args = parser.parse_args()
     with TestClient(create_app()) as client:
         if not client.get("/v2/health").json().get("assistant_available"):
             raise SystemExit("Assistant unavailable: check the provider and the index.")
         count = iter(range(1, 100))
+        asker = StreamAsker(client) if args.stream else None
         results = run_cases(
             client,
-            lambda: Chat(client, f"eval-chat-{next(count):03d}"),
+            lambda: Chat(client, f"eval-chat-{next(count):03d}", asker),
             get_settings().assistant_safety,
         )
     for result in results:
@@ -239,7 +260,9 @@ def main() -> int:
         print(f"      {result.answer}")
     passed = sum(r.passed for r in results)
     print(f"\n{passed}/{len(results)} conversations passed.")
-    return 0 if passed == len(results) else 1
+    if asker:
+        print(asker.summary())
+    return 0 if passed == len(results) and not (asker and asker.failed) else 1
 
 
 if __name__ == "__main__":

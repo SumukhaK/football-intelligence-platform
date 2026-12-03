@@ -14,6 +14,7 @@ running Ollama. Run from ``ai/``:
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -151,7 +152,15 @@ def main() -> int:
     from backend.app.dependencies import get_served_competitions  # noqa: PLC0415
     from backend.app.main import create_app  # noqa: PLC0415
     from backend.app.services.season_tools import SeasonTools  # noqa: PLC0415
+    from evaluation.stream_client import StreamAsker  # noqa: PLC0415
 
+    parser = argparse.ArgumentParser(description="Check season answers.")
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Ask through POST /v2/assistant/chat/stream and check each stream.",
+    )
+    args = parser.parse_args()
     app = create_app()
     with TestClient(app) as client:
         tools = SeasonTools(app.state, get_served_competitions()).tools()
@@ -165,12 +174,16 @@ def main() -> int:
             response.raise_for_status()
             return str(response.json()["answer"])
 
-        results = run_cases(ask, call, date.today())
+        asker = StreamAsker(client) if args.stream else None
+        results = run_cases(asker.ask if asker else ask, call, date.today())
     for result in results:
         print(f"{'PASS' if result.passed else 'FAIL'}  {result.question}")
         print(f"      expected={result.expected_team} ungrounded={result.ungrounded}")
         print(f"      {result.answer.strip()[:300]}\n")
-    passed = sum(result.passed for result in results)
+    failed = asker.failed if asker else {}
+    if asker:
+        print(asker.summary())
+    passed = sum(r.passed and r.question not in failed for r in results)
     print(f"{passed}/{len(results)} season answers grounded in the tools.")
     return 0 if passed == len(results) else 1
 

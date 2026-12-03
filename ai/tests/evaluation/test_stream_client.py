@@ -5,8 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
 
-from evaluation.stream_client import check_stream, parse_events
+from evaluation.stream_client import (
+    STREAM_PATH,
+    StreamAsker,
+    check_stream,
+    parse_events,
+)
 
 FIXTURES = (
     Path(__file__).resolve().parents[3]
@@ -78,3 +86,33 @@ def test_text_after_the_terminal_event_is_flagged() -> None:
     text = _read("router") + 'event: delta\ndata: {"text":"more"}\n\n'
     streamed = check_stream(parse_events(text))
     assert streamed.problems == ["events after the terminal event"]
+
+
+def _client(body: str) -> TestClient:
+    app = FastAPI()
+
+    @app.post(STREAM_PATH)
+    def stream() -> StreamingResponse:
+        return StreamingResponse(iter([body]), media_type="text/event-stream")
+
+    return TestClient(app)
+
+
+def test_the_asker_keeps_answers_resets_and_failures() -> None:
+    """StreamAsker returns done's answer and records what each stream did."""
+    asker = StreamAsker(_client(_read("tool_reset")))
+    assert asker.ask("Leeds?") == (
+        "The model gives Leeds a 38% chance against Brentford."
+    )
+    assert asker.resets == ["tool_call"]
+    assert asker.failed == {}
+    assert len(asker.ttfts) == 1
+    assert "0 failed checks" in asker.summary()
+
+
+def test_a_failed_stream_marks_its_question() -> None:
+    """A stream without done fails its case and still returns the shown text."""
+    asker = StreamAsker(_client(_read("truncated")))
+    assert asker.ask("Arsenal?") == "Arsenal are favourites"
+    assert asker.failed == {"Arsenal?": ["no terminal event"]}
+    assert "STREAM-FAIL  Arsenal?: no terminal event" in asker.summary()

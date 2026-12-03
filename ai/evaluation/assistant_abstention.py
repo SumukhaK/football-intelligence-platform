@@ -13,6 +13,8 @@ Needs the assistant index and a running Ollama. Run from ``ai/``:
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -73,10 +75,11 @@ def _ask(client: Any, question: str) -> str:
     return str(response.json()["answer"])
 
 
-def run_cases(client: Any) -> list[CaseResult]:
+def run_cases(client: Any, ask: Callable[[str], str] | None = None) -> list[CaseResult]:
     """Ask every question and record whether each answer behaved."""
+    ask = ask or (lambda question: _ask(client, question))
     cases = [(q, False) for q in ANSWERABLE] + [(q, True) for q in UNANSWERABLE]
-    return [CaseResult(q, _ask(client, q), refuse) for q, refuse in cases]
+    return [CaseResult(q, ask(q), refuse) for q, refuse in cases]
 
 
 def main() -> int:
@@ -84,11 +87,22 @@ def main() -> int:
     from fastapi.testclient import TestClient  # noqa: PLC0415
 
     from backend.app.main import create_app  # noqa: PLC0415
+    from evaluation.stream_client import StreamAsker  # noqa: PLC0415
 
+    parser = argparse.ArgumentParser(
+        description="Check the assistant refuses when it should."
+    )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Ask through POST /v2/assistant/chat/stream and check each stream.",
+    )
+    args = parser.parse_args()
     with TestClient(create_app()) as client:
         if not client.get("/v2/health").json().get("assistant_available"):
             raise SystemExit("Assistant unavailable: start Ollama, build the index.")
-        results = run_cases(client)
+        asker = StreamAsker(client) if args.stream else None
+        results = run_cases(client, asker.ask if asker else None)
     for result in results:
         expected = "refuse" if result.should_refuse else "answer"
         print(f"{'PASS' if result.passed else 'FAIL'}  [{expected}] {result.question}")
@@ -96,7 +110,10 @@ def main() -> int:
     for should_refuse, label in ((True, "refused"), (False, "answered")):
         group = [r for r in results if r.should_refuse == should_refuse]
         print(f"{label}: {sum(r.passed for r in group)}/{len(group)}")
-    return 0 if all(result.passed for result in results) else 1
+    if asker:
+        print(asker.summary())
+    stream_ok = not asker or not asker.failed
+    return 0 if stream_ok and all(result.passed for result in results) else 1
 
 
 if __name__ == "__main__":
