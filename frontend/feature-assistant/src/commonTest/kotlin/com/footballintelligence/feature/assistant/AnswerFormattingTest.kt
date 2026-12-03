@@ -46,4 +46,22 @@ class AnswerFormattingTest {
         assertNull(retrievalConfidence(confidence = 0.0, sourceCount = 0))
         assertEquals(0.84, retrievalConfidence(confidence = 0.84, sourceCount = 2))
     }
+
+    @Test
+    fun `a half written bold marker is hidden while the answer streams`() {
+        assertEquals("Arsenal are ", formatAnswer("Arsenal are **", streaming = true).text)
+        assertEquals("Arsenal are fav", formatAnswer("Arsenal are **fav", streaming = true).text)
+    }
+
+    @Test
+    fun `a finished answer shows an unmatched bold marker as written`() {
+        assertEquals("Arsenal are **", formatAnswer("Arsenal are **").text)
+    }
+
+    @Test
+    fun `matched bold markers stay bold while streaming`() {
+        val formatted = formatAnswer("A **big** win", streaming = true)
+        assertEquals("A big win", formatted.text)
+        assertEquals(1, formatted.spanStyles.size)
+    }
 }
