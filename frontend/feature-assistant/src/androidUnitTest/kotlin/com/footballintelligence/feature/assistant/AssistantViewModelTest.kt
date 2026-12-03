@@ -2,19 +2,25 @@ package com.footballintelligence.feature.assistant
 
 import com.footballintelligence.core.model.ChatFavouriteTeam
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStreamEvent
 import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.FavouriteTeam
 import com.footballintelligence.core.model.HistoryTurn
 import com.footballintelligence.core.model.MessageRole
 import com.footballintelligence.core.model.NetworkResult
+import com.footballintelligence.core.model.ResetReason
 import com.footballintelligence.feature.assistant.repository.AssistantRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -46,11 +52,12 @@ class AssistantViewModelTest {
         signature = signature,
     )
 
-    private fun viewModel() = AssistantViewModel(
+    private fun viewModel(updateIntervalMs: Long = 0L) = AssistantViewModel(
         repository = repository,
         now = { clock },
         newConversationId = { "conv-${++ids}" },
         favouriteTeam = { favourite },
+        updateIntervalMs = updateIntervalMs,
     )
 
     @BeforeEach
@@ -64,6 +71,138 @@ class AssistantViewModelTest {
             sentTeams += arg<ChatFavouriteTeam?>(3)
             NetworkResult.Success(answer("A to ${firstArg<String>()}"))
         }
+        // The stream answers in one piece from whatever chat() is set to return.
+        every { repository.chatStream(any(), any(), any(), any()) } answers {
+            val message = arg<String>(0)
+            val id = arg<String>(1)
+            val history = arg<List<HistoryTurn>>(2)
+            val team = arg<ChatFavouriteTeam?>(3)
+            flow {
+                when (val result = repository.chat(message, id, history, team)) {
+                    is NetworkResult.Success -> emit(ChatStreamEvent.Done(result.data))
+                    is NetworkResult.Error -> emit(ChatStreamEvent.Failed(result))
+                    NetworkResult.Loading -> Unit
+                }
+            }
+        }
+    }
+
+    /** Streams the answer to [question] from a channel the test feeds. */
+    private fun streamed(question: String): Channel<ChatStreamEvent> {
+        val events = Channel<ChatStreamEvent>(Channel.UNLIMITED)
+        every { repository.chatStream(question, any(), any(), any()) } returns events.consumeAsFlow()
+        return events
+    }
+
+    private fun AssistantViewModel.texts() = (state.value as AssistantUiState.Chatting).messages.map { it.text }
+
+    private fun AssistantViewModel.last() = (state.value as AssistantUiState.Chatting).messages.last()
+
+    @Test
+    fun `deltas build one streaming bubble until done`() {
+        val events = streamed("Arsenal?")
+        val vm = viewModel()
+        vm.send("Arsenal?")
+        events.trySend(ChatStreamEvent.Delta("Arsenal are"))
+        events.trySend(ChatStreamEvent.Delta(" favourites."))
+        assertEquals(listOf("Arsenal?", "Arsenal are favourites."), vm.texts())
+        assertEquals(true, vm.last().isStreaming)
+        assertEquals(true, vm.isSending.value)
+        events.trySend(ChatStreamEvent.Done(answer("Arsenal are favourites.").copy(questionsLeft = 7)))
+        assertEquals(listOf("Arsenal?", "Arsenal are favourites."), vm.texts())
+        assertEquals(false, vm.last().isStreaming)
+        assertEquals("sig-Arsenal are favourites.", vm.last().signature)
+        assertEquals(7, vm.questionsLeft.value)
+        assertEquals(false, vm.isSending.value)
+    }
+
+    @Test
+    fun `a reset clears the bubble and new deltas start again`() {
+        val events = streamed("Leeds?")
+        val vm = viewModel()
+        vm.send("Leeds?")
+        events.trySend(ChatStreamEvent.Delta("Let me check."))
+        events.trySend(ChatStreamEvent.Reset(ResetReason.TOOL_CALL))
+        assertEquals("", vm.last().text)
+        assertEquals(true, vm.last().isStreaming)
+        events.trySend(ChatStreamEvent.Delta("Leeds at 38%."))
+        assertEquals(listOf("Leeds?", "Leeds at 38%."), vm.texts())
+    }
+
+    @Test
+    fun `done with no delta adds the answer`() {
+        val events = streamed("Players?")
+        val vm = viewModel()
+        vm.send("Players?")
+        events.trySend(ChatStreamEvent.Done(answer("I answer about leagues.", signature = null)))
+        assertEquals(listOf("Players?", "I answer about leagues."), vm.texts())
+    }
+
+    @Test
+    fun `a busy server mid answer shows unavailable`() {
+        val events = streamed("Busy?")
+        val vm = viewModel()
+        vm.send("Busy?")
+        events.trySend(ChatStreamEvent.Delta("Arsenal"))
+        events.trySend(ChatStreamEvent.Failed(NetworkResult.Error("Try again.", 503, ErrorKind.SERVER_BUSY)))
+        assertEquals(AssistantUiState.Unavailable("Try again."), vm.state.value)
+        assertEquals(false, vm.isSending.value)
+    }
+
+    @Test
+    fun `a used up budget on the stream leaves no questions`() {
+        val events = streamed("More?")
+        val vm = viewModel()
+        vm.send("More?")
+        events.trySend(ChatStreamEvent.Failed(NetworkResult.Error("Midnight.", 429, ErrorKind.REJECTED)))
+        assertEquals(0, vm.questionsLeft.value)
+        assertEquals(ErrorKind.REJECTED, vm.last().errorKind)
+    }
+
+    @Test
+    fun `a dropped connection replaces the partial answer with the error`() {
+        val events = streamed("Dropped?")
+        val vm = viewModel()
+        vm.send("Dropped?")
+        events.trySend(ChatStreamEvent.Delta("Arsenal are"))
+        events.trySend(ChatStreamEvent.Failed(NetworkResult.Error("Gone", kind = ErrorKind.OFFLINE)))
+        assertEquals(listOf("Dropped?", "Gone"), vm.texts())
+        assertEquals(ErrorKind.OFFLINE, vm.last().errorKind)
+        assertEquals(false, vm.last().isStreaming)
+        vm.send("Next?")
+        assertEquals(emptyList<HistoryTurn>(), sentHistory.last())
+    }
+
+    @Test
+    fun `new chat does nothing while an answer streams`() {
+        val events = streamed("Streaming?")
+        val vm = viewModel()
+        vm.send("Streaming?")
+        events.trySend(ChatStreamEvent.Delta("Half"))
+        vm.newChat()
+        assertEquals(listOf("Streaming?", "Half"), vm.texts())
+        events.trySend(ChatStreamEvent.Done(answer("Half done.")))
+        vm.newChat()
+        assertEquals(AssistantUiState.Idle, vm.state.value)
+    }
+
+    @Test
+    fun `updates are throttled but the full text shows before done`() {
+        val events = streamed("Slow?")
+        val vm = viewModel(updateIntervalMs = 50L)
+        vm.send("Slow?")
+        events.trySend(ChatStreamEvent.Delta("One"))
+        assertEquals("One", vm.last().text)
+        clock += 10
+        events.trySend(ChatStreamEvent.Delta(" two"))
+        assertEquals("One", vm.last().text)
+        clock += 50
+        events.trySend(ChatStreamEvent.Delta(" three"))
+        assertEquals("One two three", vm.last().text)
+        clock += 10
+        events.trySend(ChatStreamEvent.Delta(" four"))
+        events.trySend(ChatStreamEvent.Done(answer("One two three four")))
+        assertEquals("One two three four", vm.last().text)
     }
 
     @AfterEach
