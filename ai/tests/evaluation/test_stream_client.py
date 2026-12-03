@@ -1,0 +1,80 @@
+"""Tests for evaluation.stream_client (issue #188, contract section 3)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from evaluation.stream_client import check_stream, parse_events
+
+FIXTURES = (
+    Path(__file__).resolve().parents[3]
+    / "docs"
+    / "plans"
+    / "assistant-streaming"
+    / "fixtures"
+)
+
+
+def _read(name: str) -> str:
+    return (FIXTURES / f"{name}.sse").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("name", "resets"),
+    [
+        ("answer", []),
+        ("tool_reset", ["tool_call"]),
+        ("grounding_reset", ["grounding"]),
+        ("refusal", []),
+        ("router", []),
+    ],
+)
+def test_every_answered_fixture_passes_the_checks(name: str, resets: list[str]) -> None:
+    """Each fixture ending in done parses, and its deltas match done.answer."""
+    streamed = check_stream(parse_events(_read(name)))
+    assert streamed.problems == []
+    assert streamed.response is not None
+    assert streamed.shown.strip() == streamed.response["answer"]
+    assert streamed.resets == resets
+
+
+def test_an_error_event_fails_the_case() -> None:
+    """error.sse ends with an error, so the case fails."""
+    streamed = check_stream(parse_events(_read("error")))
+    assert streamed.response is None
+    assert streamed.problems == ["error event: Assistant not available"]
+
+
+def test_a_truncated_stream_has_no_terminal_event() -> None:
+    """truncated.sse stops without done or error."""
+    streamed = check_stream(parse_events(_read("truncated")))
+    assert streamed.problems == ["no terminal event"]
+
+
+def test_deltas_that_differ_from_done_are_flagged() -> None:
+    """Joined deltas since the last reset must equal done.answer."""
+    text = _read("answer").replace('chance to win."}', 'chance."}', 1)
+    streamed = check_stream(parse_events(text))
+    assert streamed.problems == ["deltas differ from done.answer"]
+
+
+def test_comments_ids_and_unknown_events_are_ignored() -> None:
+    """Clients ignore comment, id: and retry: lines and unknown events."""
+    text = (
+        ": keep-alive\nid: 7\nretry: 1000\n\n"
+        "event: ping\ndata: {}\n\n"
+        'event: delta\ndata: {"text":"Hi."}\n\n'
+        'event: done\ndata: {"answer":"Hi."}\n\n'
+    )
+    streamed = check_stream(parse_events(text))
+    assert streamed.problems == []
+    assert streamed.shown == "Hi."
+
+
+def test_text_after_the_terminal_event_is_flagged() -> None:
+    """A stream ends with exactly one terminal event."""
+    text = _read("router") + 'event: delta\ndata: {"text":"more"}\n\n'
+    streamed = check_stream(parse_events(text))
+    assert streamed.problems == ["events after the terminal event"]
