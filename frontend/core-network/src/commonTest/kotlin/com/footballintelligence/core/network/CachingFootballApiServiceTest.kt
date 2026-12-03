@@ -2,6 +2,7 @@ package com.footballintelligence.core.network
 
 import com.footballintelligence.core.model.ChatRequest
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStreamEvent
 import com.footballintelligence.core.model.CompetitionsResponse
 import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.ExplanationResult
@@ -16,6 +17,9 @@ import com.footballintelligence.core.model.TeamOutlook
 import com.footballintelligence.core.model.TeamProjection
 import com.footballintelligence.core.model.TeamStrength
 import com.footballintelligence.core.model.TeamsResponse
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -58,6 +62,11 @@ class CachingFootballApiServiceTest {
         override suspend fun getInsights(request: PredictionRequest): NetworkResult<Insights> =
             error("unused")
         override suspend fun chat(request: ChatRequest): NetworkResult<ChatResponse> = error("unused")
+        var streams = 0
+        override fun chatStream(request: ChatRequest): Flow<ChatStreamEvent> {
+            streams++
+            return flowOf(ChatStreamEvent.Delta("Hi."))
+        }
         override suspend fun getTeamOutlook(team: String, competition: String) =
             answer(outlook.copy(team = team, competition = competition))
     }
@@ -65,6 +74,14 @@ class CachingFootballApiServiceTest {
     private val cache = MemoryCache()
     private val api = FakeApi()
     private val service = CachingFootballApiService(api, cache, clock = { "2026-09-29T09:00:00Z" })
+
+    @Test
+    fun `a streamed chat is passed through and never cached`() = runTest {
+        val events = service.chatStream(ChatRequest(message = "Hi?")).toList()
+        assertEquals(listOf<ChatStreamEvent>(ChatStreamEvent.Delta("Hi.")), events)
+        assertEquals(1, api.streams)
+        assertTrue(cache.entries.isEmpty())
+    }
 
     @Test
     fun `fresh responses are saved and not marked as cached`() = runTest {

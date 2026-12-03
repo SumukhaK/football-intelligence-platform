@@ -17,6 +17,13 @@ class NetworkConfigTest {
     }
 
     @Test
+    fun `a streamed answer gets longer than a normal request`() {
+        val config = NetworkConfig()
+        assertEquals(90_000L, config.chatStreamTimeoutMs)
+        assertTrue(config.chatStreamTimeoutMs > config.timeoutMs)
+    }
+
+    @Test
     fun `a crest URL escapes the team name for the path`() {
         val config = NetworkConfig(baseUrl = "http://test", apiVersion = "v2")
         assertEquals("http://test/v2/teams/Nott'm%20Forest/crest", config.crestUrl("Nott'm Forest"))
