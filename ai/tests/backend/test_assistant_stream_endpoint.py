@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import gc
+import json
 from collections.abc import Generator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,6 +14,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.types import Message
 
 from assistant.services.answer_events import AnswerEvent, Delta, Final, Reset
 from assistant.services.assistant_service import AssistantResponse
@@ -18,11 +22,13 @@ from backend.app.config import Settings
 from backend.app.consent import CONSENT_VERSION
 from backend.app.dependencies import get_account_service
 from backend.app.main import create_app
+from backend.app.routers.assistant_stream import EventStreamResponse
 from backend.app.services.account_store import User
 from backend.app.services.assistant_budget import Allowance, BudgetExhaustedError
 from backend.app.services.chat_history import ChatHistory
 from backend.app.services.chat_service import ChatService
 from backend.app.services.chat_stream_service import ChatStreamService
+from backend.app.utils.sse import ChatStreamEvent, SseDelta
 from shared.telemetry.context import get_request_id
 
 FIXTURES = (
@@ -287,3 +293,123 @@ def test_with_accounts_on_consent_is_needed_then_it_streams(tmp_path: Path) -> N
     response = client.post(PATH, json={"message": "Hi?"}, headers=headers)
     assert response.status_code == 200
     assert response.text.startswith("event: delta\n")
+
+
+class _ClosingAnswerer(FakeAnswerer):
+    """Records when the stream service closes it."""
+
+    closed = False
+
+    def answer(
+        self,
+        question: str,
+        history: Sequence[dict[str, str]] = (),
+        on_usage: Any = None,
+    ) -> Generator[AnswerEvent]:
+        try:
+            yield from super().answer(question, history, on_usage)
+        finally:
+            self.closed = True
+
+
+def test_a_disconnect_closes_charges_and_stores_stopped_at_once() -> None:
+    """Under a real server a failed send must run the cleanup, not wait for GC."""
+    app = _app()
+    answerer = _ClosingAnswerer(
+        [Delta("Arsenal are"), Delta(" favourites"), _final("x")]
+    )
+    accounts, budget = MagicMock(), _budget(5)
+    chat = ChatService(MagicMock(), None, accounts, FixedSignature("k" * 32), budget)
+    app.state.chat_stream_service = ChatStreamService(chat, answerer, MODEL)
+    users = MagicMock()
+    users.authenticate.return_value = USER
+    app.dependency_overrides[get_account_service] = lambda: users
+    body = json.dumps(QUESTION).encode()
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": PATH,
+        "raw_path": PATH.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"authorization", b"Bearer test-token"),
+            (b"content-length", str(len(body)).encode()),
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 8000),
+        "state": {},
+    }
+    bodies = 0
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: Message) -> None:
+        nonlocal bodies
+        if message["type"] == "http.response.body":
+            bodies += 1
+            if bodies == 2:
+                raise OSError("client went away")
+
+    kept: list[BaseException] = []
+
+    async def run() -> None:
+        try:
+            await app(scope, receive, send)
+        except Exception as exc:  # noqa: BLE001 - kept, as a server's logs keep it
+            # Holding the error keeps its frames, and with them the body
+            # iterator, alive, as on a real server until the next GC.
+            kept.append(exc)
+        # Checked while the loop still runs: asyncio.run's shutdown would
+        # finalise the body iterator and hide a missing cleanup.
+        assert answerer.closed
+        accounts.record_question.assert_called_once_with(
+            USER, QUESTION["message"], "stopped", MODEL, "conv-1234"
+        )
+        budget.charge.assert_called_once()
+
+    gc.disable()
+    try:
+        asyncio.run(run())
+    finally:
+        gc.enable()
+
+
+def test_the_response_closes_its_events_when_sending_fails() -> None:
+    """EventStreamResponse closes the events itself, without waiting for GC."""
+    closed: list[bool] = []
+
+    def events() -> Generator[ChatStreamEvent]:
+        try:
+            yield SseDelta("one")
+            yield SseDelta("two")
+        finally:
+            closed.append(True)
+
+    async def receive() -> Message:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body" and message.get("body"):
+            raise OSError("client went away")
+
+    async def run() -> None:
+        response = EventStreamResponse(events())
+        scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+        try:
+            await response(scope, receive, send)
+        except Exception as exc:  # noqa: BLE001 - the disconnect itself
+            kept.append(exc)
+        assert closed == [True]
+
+    kept: list[BaseException] = []
+    gc.disable()
+    try:
+        asyncio.run(run())
+    finally:
+        gc.enable()

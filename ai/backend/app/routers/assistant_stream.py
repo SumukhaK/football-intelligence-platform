@@ -11,7 +11,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, Request
 from fastapi.responses import StreamingResponse
-from starlette.concurrency import iterate_in_threadpool
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
+from starlette.types import Receive, Scope, Send
 
 from backend.app.dependencies import AccountServiceDep, bearer_token
 from backend.app.exceptions import AssistantNotAvailableError
@@ -65,23 +66,37 @@ def chat_stream(
     service = _get_stream_service(request)
     token = bearer_token(authorization)
     user = accounts.authenticate(token) if token else None
-    events = service.stream(request_body, user)
-    return StreamingResponse(
-        _framed(events),
-        media_type="text/event-stream; charset=utf-8",
-        headers=_HEADERS,
-    )
+    return EventStreamResponse(service.stream(request_body, user))
+
+
+class EventStreamResponse(StreamingResponse):
+    """Streams the chat events and closes them when the response ends, however.
+
+    On a disconnect Starlette stops sending but never closes the body
+    iterator, and the suspended generator waits for garbage collection
+    (backend spike, question 5). Closing the events here runs the stream
+    service's charge-and-store step at once, in the thread pool because it
+    may call the account store.
+    """
+
+    def __init__(self, events: Generator[ChatStreamEvent]) -> None:
+        """Frame ``events`` as the contract's server-sent events."""
+        super().__init__(
+            _framed(events),
+            media_type="text/event-stream; charset=utf-8",
+            headers=_HEADERS,
+        )
+        self._events = events
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Send the stream; then close the events, even after a disconnect."""
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await run_in_threadpool(self._events.close)
 
 
 async def _framed(events: Generator[ChatStreamEvent]) -> AsyncIterator[str]:
-    """Frame each event, and close the stream when the client goes away.
-
-    Starlette never closes a sync generator itself when a client disconnects
-    (backend spike, question 5), so this ``finally`` does, which runs the
-    stream service's charge-and-store step.
-    """
-    try:
-        async for event in iterate_in_threadpool(events):
-            yield format_event(event)
-    finally:
-        events.close()
+    """Each event in the contract's framing."""
+    async for event in iterate_in_threadpool(events):
+        yield format_event(event)
