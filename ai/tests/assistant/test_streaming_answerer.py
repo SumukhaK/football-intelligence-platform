@@ -407,3 +407,22 @@ def test_the_pipeline_builds_a_streaming_answerer(sample_docs: list[Document]) -
     pipeline._store = store  # noqa: SLF001 - stands in for load_index()
     answered = list(pipeline.get_streaming_answerer().answer("What is SHAP?"))
     assert _final(answered).response.answer == "From the index."
+
+
+def test_a_stopped_round_is_counted_as_an_estimate(sample_docs: list[Document]) -> None:
+    """The round the gate stopped never reported usage, so it is estimated (#215)."""
+    kwargs, _, _ = _parts(sample_docs, _INVENTED)
+    answered = list(StreamingAnswerer(**kwargs).answer("And the draw?", _HISTORY))
+    retry = 10 + 5
+    stopped_text = len("The draw is 33% likely.") // 4
+    used = _final(answered).response.tokens_used
+    assert used is not None
+    # The prompt estimate (message characters / 4) comes on top.
+    assert used > retry + stopped_text
+
+
+def test_a_round_that_reported_usage_is_not_estimated(sample_docs: list[Document]) -> None:
+    """Without a stop, only reported usage counts."""
+    kwargs, _, _ = _parts(sample_docs, _ONE_ROUND)
+    answered = list(StreamingAnswerer(**kwargs).answer("Will Arsenal win?"))
+    assert _final(answered).response.tokens_used == 100 + 10 + 120 + 8
