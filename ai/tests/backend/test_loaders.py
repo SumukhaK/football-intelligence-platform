@@ -87,7 +87,7 @@ def test_provider_off_loads_no_assistant(tmp_path: Path) -> None:
     with patch("backend.app.config._settings", settings):
         with patch("backend.app.main.get_settings", return_value=settings):
             application = create_app()
-            with patch("backend.app.main.load_assistant") as loader:
+            with patch("backend.app.main.load_assistant_services") as loader:
                 with TestClient(application):
                     assert application.state.chat_service is None
             loader.assert_not_called()

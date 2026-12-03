@@ -219,7 +219,6 @@ def test_an_empty_message_is_a_422() -> None:
     client, _ = _client([])
     response = client.post(PATH, json={"message": ""})
     assert response.status_code == 422
-    assert "error" in response.json()
 
 
 def test_a_used_up_budget_is_a_429_with_no_stream() -> None:

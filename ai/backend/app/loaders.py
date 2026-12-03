@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from backend.app.config import Settings
     from backend.app.services.assistant_budget import AssistantBudget
     from backend.app.services.chat_service import ChatService
+    from backend.app.services.chat_stream_service import ChatStreamService
     from backend.app.services.explanation_service import ExplanationService
     from backend.app.services.fixture_feature_service import FixtureFeatureService
     from backend.app.services.fixtures_service import FixturesService
@@ -132,15 +133,24 @@ def load_insights(directory: Path, competitions: list[str]) -> InsightsService:
 
 def load_assistant(settings: Settings, state: Any) -> ChatService:
     """The assistant, with its tools and season router over ``state``."""
+    return load_assistant_services(settings, state)[0]
+
+
+def load_assistant_services(
+    settings: Settings, state: Any
+) -> tuple[ChatService, ChatStreamService]:
+    """The assistant and its streamed form (ADR 037), built from the same parts."""
     from assistant.prompting.templates import DEFAULT_MIN_RELEVANCE
     from assistant.providers import make_guard, make_provider
     from assistant.retrieval.vector_store import VectorStore
     from assistant.safety import SafetyCheck
     from assistant.services.assistant_service import AssistantService
+    from assistant.services.streaming_answerer import StreamingAnswerer
     from backend.app.dependencies import get_served_competitions
     from backend.app.services.assistant_tools import AssistantTools
     from backend.app.services.chat_history import ChatHistory
     from backend.app.services.chat_service import ChatService
+    from backend.app.services.chat_stream_service import ChatStreamService
     from backend.app.services.season_router import SeasonRouter
 
     a_cfg = _assistant_settings(settings)
@@ -148,16 +158,18 @@ def load_assistant(settings: Settings, state: Any) -> ChatService:
     provider = make_provider(a_cfg)
     require_matching_index(store.info, provider.embed_model, a_cfg.ollama_embed_model)
     served = get_served_competitions()
-    ai_service = AssistantService(
-        embedder=provider.embedder,
-        generator=provider.generator,
-        store=store,
-        model_name=provider.chat_model,
-        top_k=settings.assistant_top_k,
-        tools=AssistantTools(state, served).tools(),
-        router=SeasonRouter(state, served),
-        min_relevance=store.info.min_relevance if store.info else DEFAULT_MIN_RELEVANCE,
-    )
+    parts: dict[str, Any] = {
+        "embedder": provider.embedder,
+        "generator": provider.generator,
+        "store": store,
+        "model_name": provider.chat_model,
+        "top_k": settings.assistant_top_k,
+        "tools": AssistantTools(state, served).tools(),
+        "router": SeasonRouter(state, served),
+        "min_relevance": (
+            store.info.min_relevance if store.info else DEFAULT_MIN_RELEVANCE
+        ),
+    }
     logger.info(
         "Assistant uses %s (%s); index has %d chunks.",
         settings.assistant_provider,
@@ -165,13 +177,15 @@ def load_assistant(settings: Settings, state: Any) -> ChatService:
         store.size(),
     )
     safety = SafetyCheck(make_guard(a_cfg)) if settings.assistant_safety else None
-    return ChatService(
-        ai_service,
+    chat = ChatService(
+        AssistantService(**parts),
         safety,
         getattr(state, "account_service", None),
         ChatHistory(settings.history_key.get_secret_value()),
         _assistant_budget(settings, state),
     )
+    answerer = StreamingAnswerer(**parts)
+    return chat, ChatStreamService(chat, answerer, provider.chat_model)
 
 
 def _assistant_budget(settings: Settings, state: Any) -> AssistantBudget | None:

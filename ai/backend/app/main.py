@@ -37,7 +37,7 @@ from backend.app.exceptions import (
     unknown_team_handler,
 )
 from backend.app.loaders import (
-    load_assistant,
+    load_assistant_services,
     load_explanation,
     load_fixture_features,
     load_fixtures,
@@ -80,6 +80,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.explanation_service = None
     app.state.registry = None
     app.state.chat_service = None
+    app.state.chat_stream_service = None
     _load_match_data(app)
     refresh_task = _start_live_refresh(app)
 
@@ -90,9 +91,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.assistant_provider is None:
         logger.info("Assistant is off (ASSISTANT_PROVIDER=off).")
     else:
-        app.state.chat_service = load_component(
-            "assistant", lambda: load_assistant(settings, app.state)
+        services = load_component(
+            "assistant", lambda: load_assistant_services(settings, app.state)
         )
+        if services is not None:
+            app.state.chat_service, app.state.chat_stream_service = services
 
     yield
 
@@ -272,7 +275,7 @@ def create_app() -> FastAPI:
         app.state.account_store,
         user_ref=partial(hash_ref, salt=settings.telemetry_salt),
     )
-    include_routers(app, settings.auth_required)
+    include_routers(app, settings.auth_required, settings.assistant_streaming)
     if settings.rate_limit_per_minute is not None:
         app.add_middleware(
             RateLimitMiddleware,
