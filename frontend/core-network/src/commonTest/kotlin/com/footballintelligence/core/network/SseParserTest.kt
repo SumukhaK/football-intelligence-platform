@@ -1,9 +1,9 @@
 package com.footballintelligence.core.network
 
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.io.File
 
 class SseParserTest {
     private fun parse(vararg lines: String): List<SseEvent> {
