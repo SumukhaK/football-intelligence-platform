@@ -565,7 +565,7 @@ Each client may make 120 requests a minute (`RATE_LIMIT_PER_MINUTE`). Beyond tha
 curl http://localhost:8000/v2/health
 ```
 
-The response has `status`, `model_loaded`, `explainability_available`, `assistant_available`, `fixture_features_available`, `insights_available`, `matches_through`, `last_refresh_at`, `last_refresh_error` and `version` (see [`docs/api.md`](../api/health.md#get-health) for an example).
+The response has `status`, `model_loaded`, `explainability_available`, `assistant_available`, `fixture_features_available`, `insights_available`, `matches_through`, `last_refresh_at`, `last_refresh_error` and `version` (see [`docs/api/health.md`](../api/health.md#get-health) for an example).
 
 **Sample prediction:**
 
