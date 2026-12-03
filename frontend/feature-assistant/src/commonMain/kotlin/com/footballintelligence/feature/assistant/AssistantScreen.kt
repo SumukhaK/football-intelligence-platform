@@ -151,10 +151,10 @@ private fun ChatContent(
                     WelcomeMessage()
                 }
             }
-            items(messages) { message ->
+            items(shownMessages(messages)) { message ->
                 MessageBubble(message = message)
             }
-            if (isSending) {
+            if (showTypingDots(isSending, messages)) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                         KickoffLoader(size = 36.dp, modifier = Modifier.padding(8.dp))
@@ -249,7 +249,7 @@ private fun MessageBubble(message: ChatMessage) {
                     text = when {
                         isUser -> AnnotatedString(message.text)
                         error != null -> AnnotatedString(error)
-                        else -> formatAnswer(message.text)
+                        else -> formatAnswer(message.text, streaming = message.isStreaming)
                     },
                     color = if (isUser) {
                         MaterialTheme.colorScheme.onPrimary
