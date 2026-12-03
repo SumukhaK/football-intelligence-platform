@@ -168,6 +168,8 @@ data class NetworkConfig(
     val apiVersion: String = "v2",
     val timeoutMs: Long = 30_000L,
     val connectTimeoutMs: Long = 5_000L,
+    val signInTimeoutMs: Long = 60_000L,
+    val chatStreamTimeoutMs: Long = 90_000L,
 )
 ```
 
@@ -175,5 +177,13 @@ The short connect timeout makes an unreachable server fall back to saved data
 quickly; `timeoutMs` bounds a request once connected. `crestUrl(team)` and
 `emblemUrl(competition)` build the crest and emblem image URLs from the same
 base URL (ADR 020).
+
+Streamed assistant answers (ADR 037) come from `FootballApiService.chatStream`,
+which reads `POST /v2/assistant/chat/stream` line by line with `SseParser`.
+`chatStreamTimeoutMs` bounds the whole stream, because Ktor counts it in the
+request timeout. The stream URL is kept out of the client's body logging (it
+would delay the request and write the answer to logcat), and it is never
+retried or cached. A `404` means the server has no stream route, and the app
+uses `POST /v2/assistant/chat` instead.
 
 For a physical device on your network, change the `local` flavor's `BASE_URL` in `app/build.gradle.kts` to your machine's LAN IP.

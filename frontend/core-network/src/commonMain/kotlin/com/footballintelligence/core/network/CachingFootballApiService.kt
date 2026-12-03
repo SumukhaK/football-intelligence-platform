@@ -2,9 +2,11 @@ package com.footballintelligence.core.network
 
 import com.footballintelligence.core.model.ChatRequest
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStreamEvent
 import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.NetworkResult
 import com.footballintelligence.core.model.PredictionRequest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -60,6 +62,9 @@ class CachingFootballApiService(
         cached("outlook|$competition|$team") { delegate.getTeamOutlook(team, competition) }
 
     override suspend fun chat(request: ChatRequest): NetworkResult<ChatResponse> = delegate.chat(request)
+
+    /** Streamed answers are never cached. */
+    override fun chatStream(request: ChatRequest): Flow<ChatStreamEvent> = delegate.chatStream(request)
 
     private suspend inline fun <reified T> cached(
         key: String,
