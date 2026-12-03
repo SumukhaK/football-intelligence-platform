@@ -40,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,7 @@ import com.footballintelligence.core.ui.appBarColors
 import com.footballintelligence.core.ui.errorMessage
 import com.footballintelligence.feature.assistant.resources.Res
 import com.footballintelligence.feature.assistant.resources.assistant_title
+import com.footballintelligence.feature.assistant.resources.cd_assistant_answering
 import com.footballintelligence.feature.assistant.resources.cd_message_input
 import com.footballintelligence.feature.assistant.resources.cd_send_message
 import com.footballintelligence.feature.assistant.resources.confidence
@@ -131,9 +134,12 @@ private fun ChatContent(
     val inputDescription = stringResource(Res.string.cd_message_input)
     val sendDescription = stringResource(Res.string.cd_send_message)
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    // A streamed answer grows inside its bubble, so its length counts as a change too.
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+        val layout = listState.layoutInfo
+        val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index
+        if (messages.isNotEmpty() && followsNewText(lastVisible, layout.totalItemsCount)) {
+            listState.animateScrollToItem(layout.totalItemsCount - 1)
         }
     }
 
@@ -217,8 +223,9 @@ private fun QuestionsLeft(count: Int) {
 @Composable
 private fun MessageBubble(message: ChatMessage) {
     val isUser = message.role == MessageRole.USER
+    val answering = stringResource(Res.string.cd_assistant_answering)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().answerSemantics(message, answering),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
         Column(
@@ -313,4 +320,10 @@ private fun UnavailableContent(reason: String, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** TalkBack reads a finished answer once; a growing one is only labelled. */
+private fun Modifier.answerSemantics(message: ChatMessage, answering: String): Modifier = semantics {
+    if (message.isStreaming) contentDescription = answering
+    if (message.role == MessageRole.ASSISTANT && !message.isStreaming) liveRegion = LiveRegionMode.Polite
 }
