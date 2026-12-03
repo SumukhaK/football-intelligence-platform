@@ -2,11 +2,17 @@ package com.footballintelligence.feature.assistant
 
 import com.footballintelligence.core.model.ChatRequest
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStreamEvent
+import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.NetworkResult
 import com.footballintelligence.core.network.FootballApiService
 import com.footballintelligence.feature.assistant.repository.DefaultAssistantRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.verify
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -42,5 +48,33 @@ class AssistantRepositoryTest {
         val result = repository.chat("hello", "conv-1", emptyList(), null)
         assertTrue(result is NetworkResult.Error)
         assertEquals(503, (result as NetworkResult.Error).code)
+    }
+
+    private fun stream(message: String) = repository.chatStream(message, "conv-1", emptyList(), null)
+
+    @Test
+    fun `stream events pass through unchanged`() = runTest {
+        val events = listOf(ChatStreamEvent.Delta("Hi"), ChatStreamEvent.Done(response))
+        every { api.chatStream(any()) } returns flowOf(*events.toTypedArray())
+        assertEquals(events, stream("hello").toList())
+        coVerify(exactly = 0) { api.chat(any()) }
+    }
+
+    @Test
+    fun `no stream route falls back to chat for this and later questions`() = runTest {
+        every { api.chatStream(any()) } returns flowOf(ChatStreamEvent.NotSupported)
+        coEvery { api.chat(any()) } returns NetworkResult.Success(response)
+        assertEquals(listOf<ChatStreamEvent>(ChatStreamEvent.Done(response)), stream("first").toList())
+        assertEquals(listOf<ChatStreamEvent>(ChatStreamEvent.Done(response)), stream("second").toList())
+        verify(exactly = 1) { api.chatStream(any()) }
+        coVerify(exactly = 2) { api.chat(any()) }
+    }
+
+    @Test
+    fun `a failed fallback answer is a failed event`() = runTest {
+        val error = NetworkResult.Error("Busy", 503, ErrorKind.SERVER_BUSY)
+        every { api.chatStream(any()) } returns flowOf(ChatStreamEvent.NotSupported)
+        coEvery { api.chat(any()) } returns error
+        assertEquals(listOf<ChatStreamEvent>(ChatStreamEvent.Failed(error)), stream("hello").toList())
     }
 }
