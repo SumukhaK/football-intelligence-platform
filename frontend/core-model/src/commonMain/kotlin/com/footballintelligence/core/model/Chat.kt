@@ -16,6 +16,8 @@ data class ChatMessage(
     val signature: String? = null,
     /** Set only on a failed question's reply; the screen turns it into plain-language text. */
     val errorKind: ErrorKind? = null,
+    /** True while the answer is still arriving as a stream (ADR 037); never sent as history. */
+    val isStreaming: Boolean = false,
 )
 
 /** One earlier message sent with a question so the assistant can follow up (ADR 030). */
