@@ -241,3 +241,25 @@ def _assistant_settings(settings: Settings) -> Any:
         knowledge_base_root=settings.assistant_knowledge_root,
         top_k=settings.assistant_top_k,
     )
+
+
+def warm_ollama_models(settings: Settings) -> None:
+    """Load the local models into memory now, so the first question isn't slow.
+
+    A cold qwen2.5 7B can take longer to load than the app waits for the first
+    streamed chunk. Ollama loads a model when asked to generate or embed with
+    no input. Failures are logged only: the first question then loads it.
+    """
+    # ponytail: Ollama still unloads after its keep_alive (5 min idle);
+    # pass keep_alive here if the first question after a pause is slow too.
+    try:
+        import ollama  # noqa: PLC0415
+
+        client = ollama.Client(host=settings.ollama_base_url)
+        client.generate(model=settings.ollama_chat_model)
+        if settings.assistant_safety:
+            client.generate(model=settings.ollama_guard_model)
+        client.embed(model=settings.ollama_embed_model, input="")
+        logger.info("Ollama models loaded: %s", settings.ollama_chat_model)
+    except Exception as exc:  # noqa: BLE001 — warming is best effort
+        logger.warning("Could not warm up the Ollama models: %s", exc)

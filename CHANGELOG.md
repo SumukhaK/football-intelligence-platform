@@ -21,6 +21,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The demo video's assistant scene is re-recorded with streamed answers (4 December 2026), with a new title line and narration.
 - The demo video is re-recorded for v2.6.3: the assistant now follows the favourite team and the conversation, shows the questions left today, and Settings names the Drishti model. The README thumbnail and the website poster show the assistant chat.
 
+### Fixed
+
+- With the local Ollama assistant, the backend loads the chat, embedding and (when on) safety models in the background at startup, so the first question no longer fails with "Can't reach the server" while a cold model loads.
+
 ### Security
 
 - black 26.10.1, filelock 4.2.9 and pyasn1 0.6.5 fix the advisories that failed pip-audit.

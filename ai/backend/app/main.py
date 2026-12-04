@@ -46,6 +46,7 @@ from backend.app.loaders import (
     load_prediction,
     load_season,
     model_versions,
+    warm_ollama_models,
 )
 from backend.app.middleware.body_limit import BodyLimitMiddleware
 from backend.app.middleware.rate_limit import RateLimitMiddleware, SlidingWindowLimiter
@@ -96,8 +97,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         if services is not None:
             app.state.chat_service, app.state.chat_stream_service = services
+    # Off the event loop, so startup doesn't wait the model's load time.
+    warm_up = (
+        asyncio.create_task(asyncio.to_thread(warm_ollama_models, settings))
+        if settings.assistant_provider == "ollama" and app.state.chat_service
+        else None
+    )
 
     yield
+
+    if warm_up is not None:
+        warm_up.cancel()
 
     if refresh_task is not None:
         refresh_task.cancel()
