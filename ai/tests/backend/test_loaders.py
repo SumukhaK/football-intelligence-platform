@@ -138,3 +138,32 @@ def test_off_in_the_environment_turns_the_assistant_off(
 ) -> None:
     monkeypatch.setenv("ASSISTANT_PROVIDER", "off")
     assert Settings().assistant_provider is None
+
+
+def test_warm_ollama_models_loads_chat_and_embed_models() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    settings = Settings(assistant_safety=False)
+    with patch("ollama.Client") as client_cls:
+        warm_ollama_models(settings)
+    client = client_cls.return_value
+    client.generate.assert_called_once_with(model=settings.ollama_chat_model)
+    client.embed.assert_called_once_with(model=settings.ollama_embed_model, input="")
+
+
+def test_warm_ollama_models_also_loads_the_guard_when_safety_is_on() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    settings = Settings(assistant_safety=True)
+    with patch("ollama.Client") as client_cls:
+        warm_ollama_models(settings)
+    calls = client_cls.return_value.generate.call_args_list
+    loaded = [c.kwargs["model"] for c in calls]
+    assert loaded == [settings.ollama_chat_model, settings.ollama_guard_model]
+
+
+def test_warm_ollama_models_never_raises() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    with patch("ollama.Client", side_effect=ConnectionError("no ollama")):
+        warm_ollama_models(Settings())

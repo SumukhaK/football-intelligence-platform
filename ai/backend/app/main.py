@@ -46,6 +46,7 @@ from backend.app.loaders import (
     load_prediction,
     load_season,
     model_versions,
+    warm_ollama_models,
 )
 from backend.app.middleware.body_limit import BodyLimitMiddleware
 from backend.app.middleware.rate_limit import RateLimitMiddleware, SlidingWindowLimiter
@@ -96,6 +97,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         if services is not None:
             app.state.chat_service, app.state.chat_stream_service = services
+    # Kept on app.state so the task isn't garbage-collected mid-load.
+    app.state.ollama_warm_up = _start_warm_up(app, settings)
 
     yield
 
@@ -158,6 +161,14 @@ def _load_match_data(app: FastAPI) -> None:
         "season_outlook", lambda: load_outlook(matches)
     )
     log_freshness(history, served)
+
+
+def _start_warm_up(app: FastAPI, settings: Settings) -> asyncio.Task[None] | None:
+    """Load the local models off the event loop; None unless Ollama serves chat."""
+    if settings.assistant_provider != "ollama" or app.state.chat_service is None:
+        return None
+    # A thread can't be cancelled, so shutdown during a cold load waits for it.
+    return asyncio.create_task(asyncio.to_thread(warm_ollama_models, settings))
 
 
 def _start_live_refresh(app: FastAPI) -> asyncio.Task[None] | None:
