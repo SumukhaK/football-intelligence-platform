@@ -96,6 +96,7 @@ on a screen fetches fresh data.
    ```
 
 2. Launch an Android emulator (API 26+). The app calls API v2 at `http://10.0.2.2:8000/v2` (emulator localhost alias).
+   For a real phone over USB, see [On a real phone](#on-a-real-phone).
 
 3. Build and install:
    ```bash
@@ -160,6 +161,23 @@ has accepted the notice (ADR 028). It needs the owner's Firebase config at
 `app/src/staging/google-services.json`, which is kept out of Git; without it
 the build still works and sends nothing. The `local` build has no Firebase code.
 
+### On a real phone
+
+10.0.2.2 only exists inside the emulator. On a phone plugged in over USB,
+forward the port and point the `local` build at the phone's own localhost:
+
+```bash
+adb reverse tcp:8000 tcp:8000
+```
+
+```properties
+# frontend/local.properties
+local.baseUrl=http://127.0.0.1:8000
+```
+
+Then build `assembleLocalDebug` as above. `-PlocalBaseUrl=...` works too. The
+debug build already allows plain HTTP to `127.0.0.1` and `localhost`.
+
 The rest of the network settings are in `core-network/src/commonMain/.../NetworkConfig.kt`:
 
 ```kotlin
@@ -188,4 +206,7 @@ instance free yet, so the question never reached the app), never after the
 stream has started. A `404` means the server has no stream route, and the app
 uses `POST /v2/assistant/chat` instead.
 
-For a physical device on your network, change the `local` flavor's `BASE_URL` in `app/build.gradle.kts` to your machine's LAN IP.
+For a physical phone, see [On a real phone](#on-a-real-phone). Over Wi-Fi with your
+machine's LAN IP instead, set `local.baseUrl` to it and also add that IP as a `<domain>` in
+`app/src/debug/res/xml/network_security_config.xml`, which only allows plain HTTP to
+10.0.2.2, localhost and 127.0.0.1.
