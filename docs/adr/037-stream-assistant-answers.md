@@ -99,5 +99,9 @@ when the client goes away.
   so the adapter joins them by `index` before parsing.
 - Contract 1.0.1 (#202) adds the Cloud Run exception to section 5, duty 4 and
   to review invariant I7.
+- Contract 1.1.0 (#228) adds a `: keep-alive` comment after every 10 s without
+  an event. A cold local model or a tool round with a retried model call can
+  stay silent for over 30 s, the app's read timeout, and the app then showed
+  "Can't reach the server" while the server went on to finish the answer.
 - Two endpoints answer chat. They share the same pre-checks and services, so a
   guardrail added later must be added once, before the response starts.
