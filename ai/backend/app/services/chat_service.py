@@ -14,6 +14,7 @@ from backend.app.services.account_store import User
 from backend.app.services.assistant_budget import AssistantBudget
 from backend.app.services.auth_errors import AuthError
 from backend.app.services.chat_history import ChatHistory, CheckedHistory
+from backend.app.services.season_router import ABOUT_ME
 from shared.telemetry.events import EventName, emit
 
 if TYPE_CHECKING:
@@ -234,7 +235,7 @@ def with_favourite(request: ChatRequest) -> str:
     if favourite is None:
         return request.message
     return (
-        f"{request.message}\n\n(About me: I support {favourite.team} in the "
+        f"{request.message}{ABOUT_ME}{favourite.team} in the "
         f"{favourite.competition}.)"
     )
 

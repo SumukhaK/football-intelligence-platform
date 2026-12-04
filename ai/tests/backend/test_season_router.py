@@ -12,6 +12,7 @@ import pytest
 from assistant.generation.generator import ToolCall
 from backend.app.services.competitions import ServedCompetitions
 from backend.app.services.season_router import (
+    ABOUT_ME,
     FUTURE_SEASON_REPLY,
     PLAYER_REPLY,
     SeasonRouter,
@@ -220,3 +221,36 @@ def test_model_and_pick_words_alone_go_to_the_model(question: str) -> None:
 def test_a_past_pick_is_not_answered_with_the_next_prediction(question: str) -> None:
     """A question about a played match gets results, not the next fixture's odds."""
     assert [call.name for call in _calls(question)] == ["team_matches"]
+
+
+def _as_fan(question: str, team: str = "Man United") -> str:
+    """The question as the chat service sends it for a user with a favourite."""
+    return f"{question}{ABOUT_ME}{team} in the Premier League.)"
+
+
+def test_the_favourite_is_not_the_opponent_of_a_named_team() -> None:
+    """Issue #236: a Man United fan asking about Arsenal gets Arsenal's next match."""
+    route = _router().route(_as_fan("Who does Arsenal play next?"))
+    assert route is not None
+    assert route.calls == [
+        ToolCall("team_matches", {"team": "Arsenal", **PL, "limit": 1})
+    ]
+
+
+def test_we_means_the_favourite_next_to_a_named_team() -> None:
+    """ "Will we beat Arsenal?" is the fan's team against Arsenal."""
+    route = _router().route(_as_fan("Will we beat Arsenal?"))
+    assert route is not None
+    assert route.calls[0] == ToolCall(
+        "team_matches", {"team": "Arsenal", **PL, "limit": 1, "opponent": "Man United"}
+    )
+
+
+def test_with_no_team_named_the_favourite_is_the_team() -> None:
+    """ "When do we play next?" asks about the fan's own team."""
+    route = _router().route(_as_fan("When do we play next?"))
+    assert route is not None
+    assert route.calls == [
+        ToolCall("team_matches", {"team": "Man United", **PL, "limit": 1})
+    ]
+
