@@ -22,6 +22,7 @@ Metrics, cross-validation, plots, and structured report models for the XGBoost p
 | `assistant_grounding.py` | Asks the assistant for upcoming fixtures' predictions and checks it quotes `/v2/predict` without inventing numbers (CLI; ADR 018) |
 | `assistant_season.py` | Checks season answers (tables, projections, results, derbies) name the team the season tools give and invent no numbers (CLI; ADR 021) |
 | `assistant_abstention.py` | Checks the assistant answers questions its knowledge base covers and says "I don't know" to ones it doesn't (CLI) |
+| `stream_client.py` | Asks through `POST /v2/assistant/chat/stream` and checks each stream: one terminal event, and the deltas since the last reset equal `done.answer`. Every assistant eval above, and `assistant_conversation.py`, takes `--stream` to use it (ADR 037; results in [the streaming evals report](../../docs/reports/assistant-streaming-evals.md)) |
 | `relevance_cutoff.py` | Measures where the retrieval cut-off belongs for an index's embedding model, from the abstention questions (CLI, ADR 025) |
 | `reports.py` | Frozen Pydantic models: `SplitMetrics`, `CVReport`, `EvaluationReport` |
 
