@@ -33,3 +33,14 @@ fun historyWindow(messages: List<ChatMessage>): List<HistoryTurn> = messages
             HistoryTurn("assistant", answer.text, answer.signature),
         )
     }
+
+/**
+ * [saved] as the reopened app shows it (issue #232): an answer that was still
+ * arriving is marked interrupted, and a question left without one gets an empty
+ * interrupted reply, so it can be asked again.
+ */
+fun restoredMessages(saved: List<ChatMessage>): List<ChatMessage> {
+    val marked = saved.map { if (it.isStreaming) it.copy(isStreaming = false, interrupted = true) else it }
+    val unanswered = marked.lastOrNull()?.role == MessageRole.USER
+    return if (unanswered) marked + ChatMessage(MessageRole.ASSISTANT, "", interrupted = true) else marked
+}

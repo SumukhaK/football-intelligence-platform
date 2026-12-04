@@ -77,3 +77,23 @@ private fun AssistantStreamResetPreview() = Assistant(
     ),
     isSending = true,
 )
+
+@Preview
+@Composable
+private fun AssistantInterruptedPreview() = Assistant(
+    AssistantUiState.Chatting(
+        sampleConversation.dropLast(1) + ChatMessage(
+            role = MessageRole.ASSISTANT,
+            text = "Arsenal's strength rating is the highest",
+            interrupted = true,
+        ),
+    ),
+)
+
+@Preview
+@Composable
+private fun AssistantUnansweredPreview() = Assistant(
+    AssistantUiState.Chatting(
+        sampleConversation.dropLast(1) + ChatMessage(role = MessageRole.ASSISTANT, text = "", interrupted = true),
+    ),
+)
