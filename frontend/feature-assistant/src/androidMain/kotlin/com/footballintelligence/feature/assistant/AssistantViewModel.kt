@@ -12,6 +12,8 @@ import com.footballintelligence.core.model.MessageRole
 import com.footballintelligence.core.model.NetworkResult
 import com.footballintelligence.core.model.SourceCitation
 import com.footballintelligence.feature.assistant.repository.AssistantRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +91,8 @@ class AssistantViewModel(
             is ChatStreamEvent.Delta -> {
                 bubble.text += event.text
                 if (bubble.index == null) bubble.index = conversationHistory.size.also { addStreamingBubble() }
-                if (now() - bubble.shownAt >= updateIntervalMs) show(bubble)
+                val waited = now() - bubble.shownAt
+                if (waited >= updateIntervalMs) show(bubble) else showLater(bubble, updateIntervalMs - waited)
             }
             is ChatStreamEvent.Reset -> {
                 bubble.text = ""
@@ -106,8 +109,19 @@ class AssistantViewModel(
         conversationHistory.add(ChatMessage(role = MessageRole.ASSISTANT, text = "", isStreaming = true))
     }
 
+    /** Shows the bubble once [waitMs] passes, unless something shows it sooner. */
+    private fun showLater(bubble: StreamingBubble, waitMs: Long) {
+        if (bubble.pendingRedraw != null) return
+        bubble.pendingRedraw = viewModelScope.launch {
+            delay(waitMs)
+            bubble.pendingRedraw = null
+            show(bubble)
+        }
+    }
+
     /** Pushes the bubble's text to the screen. */
     private fun show(bubble: StreamingBubble) {
+        bubble.cancelPendingRedraw()
         val index = bubble.index ?: return
         conversationHistory[index] = conversationHistory[index].copy(text = bubble.text)
         bubble.shownAt = now()
@@ -116,6 +130,7 @@ class AssistantViewModel(
 
     /** Replaces the streaming bubble, if any, with [message]. */
     private fun finish(bubble: StreamingBubble, message: ChatMessage) {
+        bubble.cancelPendingRedraw()
         bubble.index?.let { conversationHistory.removeAt(it) }
         bubble.index = null
         conversationHistory.add(message)
@@ -123,6 +138,7 @@ class AssistantViewModel(
     }
 
     private fun fail(bubble: StreamingBubble, error: NetworkResult.Error) {
+        bubble.cancelPendingRedraw()
         if (error.code == HTTP_TOO_MANY_REQUESTS && error.kind == ErrorKind.REJECTED) {
             _questionsLeft.value = 0
         }
@@ -152,6 +168,14 @@ private class StreamingBubble {
     var text: String = ""
     var index: Int? = null
     var shownAt: Long = Long.MIN_VALUE / 2
+
+    /** A redraw waiting for the end of the throttle window, if any. */
+    var pendingRedraw: Job? = null
+
+    fun cancelPendingRedraw() {
+        pendingRedraw?.cancel()
+        pendingRedraw = null
+    }
 }
 
 /** The backend returns 503 when the assistant (Ollama or its index) is down. */
