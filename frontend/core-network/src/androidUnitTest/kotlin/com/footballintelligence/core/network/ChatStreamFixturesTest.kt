@@ -22,6 +22,7 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -166,6 +167,22 @@ class ChatStreamFixturesTest {
         assertEquals(ChatStreamEvent.Delta("one"), first)
         // The writer never finished: the reader let go of the body when cancelled.
         assertTrue(channel.isClosedForRead)
+    }
+
+    @Test
+    fun `a malformed event is an unexpected error, as in chat`() = runTest {
+        val body = "event: delta\ndata: {not json\n\n"
+        val failed = api(HttpStatusCode.OK, body).chatStream(request).toList().single() as ChatStreamEvent.Failed
+        assertEquals(ErrorKind.UNKNOWN, failed.error.kind)
+    }
+
+    @Test
+    fun `an error thrown by the collector reaches the collector unchanged`() = runTest {
+        val flow = api(HttpStatusCode.OK, fixture("answer")).chatStream(request)
+        val thrown = assertThrows(IllegalStateException::class.java) {
+            kotlinx.coroutines.runBlocking { flow.collect { error("collector failed") } }
+        }
+        assertEquals("collector failed", thrown.message)
     }
 
     @Test
