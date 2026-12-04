@@ -6,6 +6,7 @@ import asyncio
 import threading
 from collections.abc import Generator
 
+import pytest
 from starlette.requests import ClientDisconnect
 from starlette.types import Message
 
@@ -62,24 +63,37 @@ def test_a_fast_model_gets_no_keepalive() -> None:
     assert asyncio.run(run()) == ['event: delta\ndata: {"text":"one"}\n\n']
 
 
-def test_a_disconnect_on_a_keepalive_waits_for_the_model_then_closes() -> None:
-    """Closing while a thread is inside next(events) would fail; it waits."""
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
+def test_a_disconnect_on_a_keepalive_waits_for_the_model_then_closes(
+    spec_version: str,
+) -> None:
+    """Closing while a thread is inside next(events) would fail; it waits.
+
+    2.3 is uvicorn's: Starlette cancels the send on ``http.disconnect``.
+    2.4 turns a failed send into ClientDisconnect. The model is released
+    only after the client has gone, so the close must wait for it.
+    """
     release, closed, entered = threading.Event(), [], threading.Event()
     response = EventStreamResponse(_slow_events(release, closed, entered), 0.01)
+    gone = asyncio.Event()
 
     async def receive() -> Message:
-        await asyncio.Event().wait()
+        await gone.wait()
         return {"type": "http.disconnect"}
 
     async def send(message: Message) -> None:
-        if message.get("body"):
-            # The model must be mid-answer, not still queued for a thread.
-            await asyncio.to_thread(entered.wait, 5)
-            release.set()
+        if not message.get("body"):
+            return
+        # The model must be mid-answer, not still queued for a thread.
+        await asyncio.to_thread(entered.wait, 5)
+        threading.Timer(0.2, release.set).start()
+        gone.set()
+        if spec_version == "2.4":
             raise OSError("client went away")
+        await asyncio.Event().wait()
 
     async def run() -> None:
-        scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+        scope = {"type": "http", "asgi": {"spec_version": spec_version}}
         try:
             await response(scope, receive, send)
         except ClientDisconnect:

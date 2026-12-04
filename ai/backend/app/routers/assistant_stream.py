@@ -7,8 +7,9 @@ and the stream exists only under ``/v2`` (ADR 014).
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Generator
-from typing import Annotated
+from typing import Annotated, cast
 
 from anyio import CancelScope
 from fastapi import APIRouter, Header, Request
@@ -21,6 +22,8 @@ from backend.app.exceptions import AssistantNotAvailableError
 from backend.app.schemas.assistant import ChatRequest
 from backend.app.services.chat_stream_service import ChatStreamService
 from backend.app.utils.sse import ChatStreamEvent, format_event
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Assistant"])
 
@@ -109,10 +112,12 @@ class EventStreamResponse(StreamingResponse):
             # A read still queued for its thread is skipped. One already
             # inside next(events) must finish first (closing a running
             # generator fails), so the wait is shielded from the disconnect.
+            # ponytail: unbounded; the model call's own timeout ends it.
             self._closing = True
             with CancelScope(shield=True):
                 if self._pending is not None:
                     await asyncio.wait({self._pending})
+                    _log_unread_error(self._pending)
                 await run_in_threadpool(self._events.close)
 
     def _next(self) -> object:
@@ -143,4 +148,15 @@ class EventStreamResponse(StreamingResponse):
             self._pending = None
             if event is _END:
                 return
-            yield format_event(event)  # type: ignore[arg-type]
+            yield format_event(cast(ChatStreamEvent, event))
+
+
+def _log_unread_error(read: asyncio.Future[object]) -> None:
+    """Log an error from a read nobody will see, as a disconnect leaves it."""
+    error = None if read.cancelled() else read.exception()
+    if error is not None:
+        logger.warning(
+            "Assistant stream failed after the client left: %s",
+            type(error).__name__,
+            exc_info=error,
+        )
