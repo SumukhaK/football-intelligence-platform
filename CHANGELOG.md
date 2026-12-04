@@ -11,10 +11,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The assistant streams its answers (ADR 037, issues labelled `streaming`). `POST /v2/assistant/chat/stream` sends server-sent events (contract `docs/api/assistant.md` 1.0.1) from both Ollama and Workers AI, through the tool rounds; the safety check, retrieval and tools still finish first, numbers and citations are held back until checked, and tokens are charged when the stream ends. `ASSISTANT_STREAMING=false` turns it off. On staging the first word now comes after p50 1.8 s and p95 3.6 s, against 2.8 s and 6.1 s for the whole answer on v2.6.3 ([end-to-end report](docs/reports/assistant-streaming-e2e.md)).
+- The app shows typing dots, then the answer as it is written, keeps the newest words in view, and falls back to the old route when the server has no stream route. Older apps keep using `POST /v2/assistant/chat`.
+- `assistant.answer` logs `ttft_ms` and `streamed` (telemetry contract 1.2.0).
 - The website has a dark-mode explainer, "How our model predicts a football match" (`docs/site/how-the-model-predicts.html`), linked from the main navigation. In simple English it covers the 42 features and which matter most, how the trees turn them into home, draw and away chances, how draws are handled, and Dixon-Coles score predictions, using real Arsenal v Chelsea and Leeds v Brentford examples from 2026/27.
 
 ### Changed
 
+- The demo video's assistant scene is re-recorded with streamed answers (4 December 2026), with a new title line and narration.
 - The demo video is re-recorded for v2.6.3: the assistant now follows the favourite team and the conversation, shows the questions left today, and Settings names the Drishti model. The README thumbnail and the website poster show the assistant chat.
 
 ### Security
