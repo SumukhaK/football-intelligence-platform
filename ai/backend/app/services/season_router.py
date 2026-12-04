@@ -57,7 +57,11 @@ _DERBIES = {
 # Starts the note the chat service adds after a question with the user's
 # favourite team (ADR 031); the router reads it apart from the question.
 ABOUT_ME = "\n\n(About me: I support "
-_FIRST_PERSON = re.compile(r"\b(we|us|our|ours|my (team|club|side))\b")
+# "Tell us" and "let us know" are figures of speech, not the fan's team.
+_FIRST_PERSON = re.compile(
+    r"\b(we|our|ours|my (team|club|side))\b"
+    r"|(?<!tell )(?<!show )(?<!give )(?<!let )\bus\b"
+)
 _PLAYER = re.compile(
     r"\b(top ?scorers?|golden boot|assists?|players?|hat ?tricks?|goalscorers?)\b"
 )
@@ -116,6 +120,8 @@ class SeasonRouter:
         text = normalise(asked)
         if _PLAYER.search(text):
             return Route(reply=PLAYER_REPLY)
+        if "derby" in text and not any(name in text for name in _DERBIES):
+            return None  # "the derby" alone: the model asks which one
         teams = self._teams(text, service)
         # The favourite team counts only for "we" or when no team is named:
         # in "Who does Liverpool play next?" it is not the opponent (#236).

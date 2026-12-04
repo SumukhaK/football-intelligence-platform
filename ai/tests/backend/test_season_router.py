@@ -254,3 +254,18 @@ def test_with_no_team_named_the_favourite_is_the_team() -> None:
         ToolCall("team_matches", {"team": "Man United", **PL, "limit": 1})
     ]
 
+
+@pytest.mark.parametrize(
+    "question",
+    ["Can you tell us who Arsenal play next?", "Let us know Arsenal's last results"],
+)
+def test_us_in_tell_us_is_not_the_favourite(question: str) -> None:
+    """ "Tell us" is a figure of speech, not the fan's team as opponent."""
+    route = _router().route(_as_fan(question))
+    assert route is not None
+    assert "opponent" not in route.calls[0].arguments
+
+
+def test_a_derby_the_router_does_not_know_goes_to_the_model() -> None:
+    """ "The derby" with no known pair must not predict the fan's next match."""
+    assert _router().route(_as_fan("Who wins the derby?", "Man City")) is None
