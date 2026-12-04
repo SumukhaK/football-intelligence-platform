@@ -42,7 +42,7 @@ when the client goes away.
   `{"reason":"grounding"}`), `done` (the full `ChatResponse`) and `error`
   (`{"error":"Assistant not available","detail":"..."}`). A stream ends with
   exactly one `done` or `error`. A refusal or a router reply is one `delta`
-  and then `done`. [`docs/api.md`](../api.md#post-v2assistantchatstream) holds
+  and then `done`. [`docs/api/assistant.md`](../api/assistant.md#post-v2assistantchatstream) holds
   the exact contract; the fixtures in
   [`docs/plans/assistant-streaming/fixtures/`](../plans/assistant-streaming/fixtures/)
   are its executable form.

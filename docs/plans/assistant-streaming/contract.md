@@ -1,8 +1,8 @@
 # Streaming contract
 
-**Version:** 1.0.1 (1 December 2026; 1.0.0 on 25 November 2026). **Source of truth:** [`docs/api.md`](../../api.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
+**Version:** 1.0.1 (1 December 2026; 1.0.0 on 25 November 2026). **Source of truth:** [`docs/api/assistant.md`](../../api/assistant.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
 
-This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api.md`.
+This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api/assistant.md`.
 
 The files in [`fixtures/`](fixtures/) are the contract in executable form. The backend's endpoint tests must produce them byte for byte (B10), and the app's parser tests must read them (M03). That is what makes the two lanes fit together without a running server.
 
