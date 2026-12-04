@@ -23,6 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The assistant chat survives closing the app (ADR 038, #232). It is kept on the phone only, restored on reopen within ADR 030's 30-minute window, and an answer cut off by the app closing shows "Answer interrupted" with Retry.
 - With the local Ollama assistant, the backend loads the chat, embedding and (when on) safety models in the background at startup, so the first question no longer fails with "Can't reach the server" while a cold model loads.
 
 ### Security

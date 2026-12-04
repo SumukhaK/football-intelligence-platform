@@ -5,11 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.footballintelligence.core.model.ChatFavouriteTeam
 import com.footballintelligence.core.model.ChatMessage
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStore
 import com.footballintelligence.core.model.ChatStreamEvent
 import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.FavouriteTeam
+import com.footballintelligence.core.model.MemoryChatStore
 import com.footballintelligence.core.model.MessageRole
 import com.footballintelligence.core.model.NetworkResult
+import com.footballintelligence.core.model.SavedChat
 import com.footballintelligence.core.model.SourceCitation
 import com.footballintelligence.feature.assistant.repository.AssistantRepository
 import kotlinx.coroutines.Job
@@ -24,7 +27,8 @@ import kotlin.random.Random
 /**
  * ViewModel managing the assistant chat. The conversation it shows is also
  * the memory it sends back with each question (ADR 030): the last 4 signed
- * exchanges, reset by [newChat] or after 30 minutes idle.
+ * exchanges, reset by [newChat] or after 30 minutes idle. It is kept in
+ * [chatStore] so it survives the app closing (ADR 038).
  */
 class AssistantViewModel(
     private val repository: AssistantRepository,
@@ -33,6 +37,7 @@ class AssistantViewModel(
     private val favouriteTeam: () -> FavouriteTeam? = { null },
     /** A streamed answer is redrawn at most this often (ADR 037). */
     private val updateIntervalMs: Long = STREAM_UPDATE_INTERVAL_MS,
+    private val chatStore: ChatStore = MemoryChatStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AssistantUiState>(AssistantUiState.Idle)
@@ -49,11 +54,41 @@ class AssistantViewModel(
     private var conversationId = newConversationId()
     private var lastActivity = now()
 
+    init {
+        // Brings back the saved chat, unless it has been idle past the reset.
+        val saved = chatStore.load()
+        if (saved != null && now() - saved.lastActivity > IDLE_RESET_MILLIS) {
+            chatStore.clear()
+        } else if (saved != null) {
+            conversationHistory += restoredMessages(saved.messages)
+            conversationId = saved.conversationId
+            lastActivity = saved.lastActivity
+            if (conversationHistory.isNotEmpty()) _state.value = AssistantUiState.Chatting(conversationHistory.toList())
+        }
+    }
+
+    /** Saves the chat as it stands, including an answer still growing. */
+    fun saveNow() {
+        if (conversationHistory.isEmpty()) return
+        chatStore.save(SavedChat(conversationId, lastActivity, conversationHistory.takeLast(MAX_SAVED_MESSAGES)))
+    }
+
+    /** Asks the last interrupted answer's question again, in its place. */
+    fun retry() {
+        if (_isSending.value || conversationHistory.lastOrNull()?.interrupted != true) return
+        val index = conversationHistory.lastIndex
+        val question = conversationHistory.getOrNull(index - 1)?.takeIf { it.role == MessageRole.USER } ?: return
+        conversationHistory.removeAt(index)
+        conversationHistory.removeAt(index - 1)
+        send(question.text)
+    }
+
     /** Starts a new conversation unless an answer is still pending. */
     fun newChat() {
         if (_isSending.value) return
         conversationHistory.clear()
         conversationId = newConversationId()
+        chatStore.clear()
         _state.value = AssistantUiState.Idle
     }
 
@@ -67,6 +102,7 @@ class AssistantViewModel(
         conversationHistory.add(userMessage)
         _state.value = AssistantUiState.Chatting(conversationHistory.toList())
         _isSending.value = true
+        saveNow()
 
         viewModelScope.launch {
             val team = favouriteTeam()?.let { ChatFavouriteTeam(it.team, it.league) }
@@ -135,6 +171,7 @@ class AssistantViewModel(
         bubble.index = null
         conversationHistory.add(message)
         _state.value = AssistantUiState.Chatting(conversationHistory.toList())
+        saveNow()
     }
 
     private fun fail(bubble: StreamingBubble, error: NetworkResult.Error) {
@@ -146,6 +183,7 @@ class AssistantViewModel(
             bubble.index?.let { conversationHistory.removeAt(it) }
             bubble.index = null
             _state.value = AssistantUiState.Unavailable(error.message)
+            saveNow()
         } else {
             finish(bubble, ChatMessage(role = MessageRole.ASSISTANT, text = error.message, errorKind = error.kind))
         }
@@ -189,6 +227,9 @@ private const val STREAM_UPDATE_INTERVAL_MS = 50L
 
 /** After this long without a question the next one starts a new conversation. */
 private const val IDLE_RESET_MILLIS = 30 * 60 * 1000L
+
+/** Messages kept on the phone: well past the 4 exchanges sent as history, so the file stays small. */
+private const val MAX_SAVED_MESSAGES = 100
 
 private const val ID_LENGTH = 16
 private const val ID_RADIX = 36

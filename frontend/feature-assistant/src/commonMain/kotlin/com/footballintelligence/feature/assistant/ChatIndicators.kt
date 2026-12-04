@@ -16,3 +16,22 @@ fun showTypingDots(isSending: Boolean, messages: List<ChatMessage>): Boolean {
 /** The messages drawn as bubbles: a streaming answer emptied by a reset is left out. */
 fun shownMessages(messages: List<ChatMessage>): List<ChatMessage> =
     messages.filterNot { it.isStreaming && it.text.isEmpty() }
+
+/** How TalkBack treats a chat bubble (issue #230). */
+enum class BubbleAccessibility {
+    /** A growing answer: one node labelled "Assistant is answering"; the partial text is hidden. */
+    LABELLED_ANSWERING,
+
+    /** A finished answer: a polite live region, so it is read once. */
+    ANNOUNCED,
+
+    /** A question: read as it is. */
+    PLAIN,
+}
+
+/** The accessibility treatment of [message]'s bubble. */
+fun bubbleAccessibility(message: ChatMessage): BubbleAccessibility = when {
+    message.isStreaming -> BubbleAccessibility.LABELLED_ANSWERING
+    message.role == MessageRole.ASSISTANT -> BubbleAccessibility.ANNOUNCED
+    else -> BubbleAccessibility.PLAIN
+}

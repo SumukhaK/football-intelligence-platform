@@ -18,4 +18,6 @@
         <item quantity="one">About %1$d question left today</item>
         <item quantity="other">About %1$d questions left today</item>
     </plurals>
+    <string name="answer_interrupted">Answer interrupted</string>
+    <string name="retry">Retry</string>
 </resources>
