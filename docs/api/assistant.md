@@ -92,7 +92,7 @@ Not live until B10 (#187); until then the server answers 404 and the app uses `P
 
 The same answer as `POST /v2/assistant/chat`, sent as it is written (ADR 037).
 This section is the contract both the server and the app build to (contract
-version 1.0.1). The files in
+version 1.1.0). The files in
 [`docs/plans/assistant-streaming/fixtures/`](../plans/assistant-streaming/fixtures/)
 are its executable form.
 
@@ -136,7 +136,7 @@ data: <one line of compact JSON>
 ```
 
 - Lines end with `\n`. JSON is compact (no spaces after `,` or `:`), UTF-8, not ASCII-escaped. In Python: `json.dumps(payload, separators=(",", ":"), ensure_ascii=False)`; for `done`, `ChatResponse.model_dump_json()`.
-- The server sends no `id:`, no `retry:` and no comment lines in 1.0.0. Clients must still ignore comment lines (starting with `:`), `id:` and `retry:` lines, and events with unknown names, so the server can add them later as a minor version.
+- Since 1.1.0 the server sends the comment line `: keep-alive` and a blank line after every 10 s with no event, so a client's read timeout and idle proxies do not close a stream whose model is still thinking (#228). It sends no `id:` and no `retry:`. Clients must ignore comment lines (starting with `:`), `id:` and `retry:` lines, and events with unknown names, so the server can add more of them later as a minor version.
 - A stream ends with exactly one terminal event, `done` or `error`, and then the server closes it. A stream that closes without a terminal event is a network failure for the client.
 
 ### 4. Events

@@ -1,6 +1,6 @@
 # Streaming contract
 
-**Version:** 1.0.1 (1 December 2026; 1.0.0 on 25 November 2026). **Source of truth:** [`docs/api/assistant.md`](../../api/assistant.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
+**Version:** 1.1.0 (4 December 2026; 1.0.1 on 1 December, 1.0.0 on 25 November 2026). **Source of truth:** [`docs/api/assistant.md`](../../api/assistant.md#post-v2assistantchatstream) since C01 (ADR 037). This file keeps the lanes' working copy and the fixtures; a change lands in both.
 
 This is the agreement between the backend lane (B02 to B11) and the mobile app lane (M02 to M07). Neither lane may change it on its own. If a step finds the contract is wrong, it stops, explains why in its PR or thread, and a contract change lands first as its own docs PR that bumps the version here and in `docs/api/assistant.md`.
 
@@ -40,7 +40,7 @@ data: <one line of compact JSON>
 ```
 
 - Lines end with `\n`. JSON is compact (no spaces after `,` or `:`), UTF-8, not ASCII-escaped. In Python: `json.dumps(payload, separators=(",", ":"), ensure_ascii=False)`; for `done`, `ChatResponse.model_dump_json()`.
-- The server sends no `id:`, no `retry:` and no comment lines in 1.0.0. Clients must still ignore comment lines (starting with `:`), `id:` and `retry:` lines, and events with unknown names, so the server can add them later as a minor version.
+- Since 1.1.0 the server sends the comment line `: keep-alive` and a blank line after every 10 s with no event, so a client's read timeout and idle proxies do not close a stream whose model is still thinking (#228). It sends no `id:` and no `retry:`. Clients must ignore comment lines (starting with `:`), `id:` and `retry:` lines, and events with unknown names, so the server can add more of them later as a minor version.
 - A stream ends with exactly one terminal event, `done` or `error`, and then the server closes it. A stream that closes without a terminal event is a network failure for the client.
 
 ## 4. Events

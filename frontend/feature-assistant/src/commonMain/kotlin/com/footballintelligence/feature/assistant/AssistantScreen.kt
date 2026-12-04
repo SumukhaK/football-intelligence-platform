@@ -71,6 +71,7 @@ import com.footballintelligence.feature.assistant.resources.source_item
 import com.footballintelligence.feature.assistant.resources.sources
 import com.footballintelligence.feature.assistant.resources.unavailable_body
 import com.footballintelligence.feature.assistant.resources.unavailable_title
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Multi-turn chat interface for the Football Intelligence Assistant. */
@@ -218,7 +219,7 @@ private fun ChatContent(
 private fun QuestionsLeft(count: Int) {
     Text(
         text = if (count > 0) {
-            stringResource(Res.string.questions_left, count)
+            pluralStringResource(Res.plurals.questions_left, count, count)
         } else {
             stringResource(Res.string.questions_used_up)
         },
