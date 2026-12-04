@@ -35,8 +35,7 @@ object HttpClientFactory {
                     }
                 }
                 level = LogLevel.BODY
-                // Sign-in bodies hold passwords and session tokens; keep them out of logcat.
-                filter { !it.url.buildString().contains("/auth/") }
+                filter { isLoggedAtBody(it.url.buildString()) }
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = config.timeoutMs
@@ -45,3 +44,13 @@ object HttpClientFactory {
             }
         }
 }
+
+/**
+ * Whether a request to [url] is logged with its body.
+ *
+ * Sign-in bodies hold passwords and session tokens. A streamed answer would be
+ * held up about a second and written whole to logcat after it ends, with the
+ * answer text (ADR 037, Android spike).
+ */
+internal fun isLoggedAtBody(url: String): Boolean =
+    !url.contains("/auth/") && !url.contains("/assistant/chat/stream")
