@@ -44,8 +44,8 @@ android {
 
     defaultConfig {
         applicationId = "com.footballintelligence.app"
-        versionCode = 13
-        versionName = "2.6.3"
+        versionCode = 14
+        versionName = "2.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

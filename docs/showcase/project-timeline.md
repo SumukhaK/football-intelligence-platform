@@ -332,10 +332,18 @@ Those are the counts at v1.0.0.
 
 ---
 
+## Release v2.7.0 (2026-12-04)
+
+**Deliverables (PRs #172–#242, ADRs 037–038):** the assistant streams its answers. The server sends server-sent events from Ollama and Workers AI through the tool rounds, holds back numbers and citations until they are checked, and logs time to first word; the app shows the typing dots, then the answer as it is written. The chat is kept on the phone when the app closes, with Retry for an answer that was cut off. Keep-alive comments stop a slow first word timing out, local models warm up at startup, and the assistant reads next-match and favourite-team questions correctly. API and app are both 2.7.0.
+
+**Git Tag:** v2.7.0
+
+---
+
 ## Next
 
 The closed beta with invited friends on the staging app.
 
 ---
 
-**Today: 13 releases, 36 ADRs, 1,679 tests (1,446 Python, 233 Android). One engineer.**
+**Today: 14 releases, 38 ADRs, 1,922 tests (1,605 Python, 317 Android). One engineer.**

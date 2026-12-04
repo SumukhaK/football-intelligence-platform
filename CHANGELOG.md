@@ -7,13 +7,16 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [2.7.0] — 2026-12-04
+
+API and app both move to 2.7.0. The assistant streams its answers. No new settings are needed to deploy it.
 
 ### Added
 
-- The assistant streams its answers (ADR 037, issues labelled `streaming`). `POST /v2/assistant/chat/stream` sends server-sent events (contract `docs/api/assistant.md` 1.0.1) from both Ollama and Workers AI, through the tool rounds; the safety check, retrieval and tools still finish first, numbers and citations are held back until checked, and tokens are charged when the stream ends. `ASSISTANT_STREAMING=false` turns it off. On staging the first word now comes after p50 1,846 ms, against 2,835 ms for the whole answer on v2.6.3; p95 was 11,228 ms against 6,064 ms, set by one tool answer that waited 11.2 s for the model, and 1,475 ms for questions without a tool ([end-to-end report](docs/reports/assistant-streaming-e2e.md)).
+- The assistant streams its answers (ADR 037, issues labelled `streaming`). `POST /v2/assistant/chat/stream` sends server-sent events (contract `docs/api/assistant.md` 1.1.0) from both Ollama and Workers AI, through the tool rounds; the safety check, retrieval and tools still finish first, numbers and citations are held back until checked, and tokens are charged when the stream ends. `ASSISTANT_STREAMING=false` turns it off. On staging the first word now comes after p50 1,846 ms, against 2,835 ms for the whole answer on v2.6.3; p95 was 11,228 ms against 6,064 ms, set by one tool answer that waited 11.2 s for the model, and 1,475 ms for questions without a tool ([end-to-end report](docs/reports/assistant-streaming-e2e.md)).
 - The app shows its typing indicator, then the answer as it is written, keeps the newest words in view, and falls back to the old route when the server has no stream route. Older apps keep using `POST /v2/assistant/chat`.
 - `assistant.answer` logs `ttft_ms` and `streamed` (telemetry contract 1.2.0).
+- The local build can point at a real phone's own localhost: set `local.baseUrl` in `local.properties` (or `-PlocalBaseUrl`) and run `adb reverse tcp:8000 tcp:8000` (#238).
 - The website has a dark-mode explainer, "How our model predicts a football match" (`docs/site/how-the-model-predicts.html`), linked from the main navigation. In simple English it covers the 42 features and which matter most, how the trees turn them into home, draw and away chances, how draws are handled, and Dixon-Coles score predictions, using real Arsenal v Chelsea and Leeds v Brentford examples from 2026/27.
 
 ### Changed
@@ -25,11 +28,22 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The assistant chat survives closing the app (ADR 038, #232). It is kept on the phone only, restored on reopen within ADR 030's 30-minute window, and an answer cut off by the app closing shows "Answer interrupted" with Retry.
 - With the local Ollama assistant, the backend loads the chat, embedding and (when on) safety models in the background at startup, so the first question no longer fails with "Can't reach the server" while a cold model loads.
+- A slow first word no longer shows "Can't reach the server". While a streamed answer is silent the server sends a `: keep-alive` comment every 10 s, so the app's 30 s read timeout and idle proxies keep the stream open (stream contract 1.1.0, #228). The app also says "1 question left" instead of "1 questions left".
+- While an answer streams, TalkBack reads "Assistant is answering" instead of the half-written text (PR 235). This was checked in tests, not with TalkBack on a phone.
+- A reopened chat opens at its newest message, and a question you send always scrolls into view with its answer (#237).
+- "What does the model say about Liverpool's next match?" and "Explain the pick for Chelsea vs Liverpool" now fetch the prediction for the real fixture, so the assistant no longer guesses the opponent, date or home side (#236).
+- A fan's favourite team no longer leaks into a question about another team: "Who does Liverpool play next?" from an Arsenal fan gives Liverpool's next match, not their next meeting with Arsenal. The favourite counts for "we", "our" and "my team", or when no team is named (ADR 031, #236).
+
+### Known issues
+
+- The assistant gives kick-off times in UK time ("15:00") while the app shows them in the phone's time zone ("20:30" in India) (#243).
 
 ### Security
 
 - black 26.10.1, filelock 4.2.9 and pyasn1 0.6.5 fix the advisories that failed pip-audit.
 - opentelemetry-api 1.45.2 fixes GHSA-mf5v-w3w3-f6cg; the SDK and FastAPI instrumentation move with it.
+
+See [v2.7.0](docs/releases/v2.7.0.md).
 
 ---
 
