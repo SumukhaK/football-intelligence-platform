@@ -13,7 +13,6 @@ import com.footballintelligence.core.model.ModelInfo
 import com.footballintelligence.core.model.NetworkResult
 import com.footballintelligence.core.model.PredictionRequest
 import com.footballintelligence.core.model.PredictionResult
-import com.footballintelligence.core.model.ResetReason
 import com.footballintelligence.core.model.TeamOutlook
 import com.footballintelligence.core.model.TeamsResponse
 import io.ktor.client.HttpClient
@@ -26,19 +25,17 @@ import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 
 /** Typed API service for the Football Intelligence FastAPI backend. */
 @Suppress("TooManyFunctions") // One method per API endpoint.
@@ -136,23 +133,20 @@ class KtorFootballApiService(
             }.decode()
         }
 
-    @Suppress("TooGenericExceptionCaught") // Same reason as [guarded].
     override fun chatStream(request: ChatRequest): Flow<ChatStreamEvent> = flow {
-        try {
-            client.preparePost("$base/assistant/chat/stream") {
-                contentType(ContentType.Application.Json)
-                header(HttpHeaders.Accept, "text/event-stream")
-                setBody(request)
-                timeout {
-                    requestTimeoutMillis = config.chatStreamTimeoutMs
-                    socketTimeoutMillis = config.timeoutMs
-                }
-            }.execute { response -> emitAll(response.chatEvents()) }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emit(ChatStreamEvent.Failed(offline(e.message ?: "Unknown network error")))
-        }
+        client.preparePost("$base/assistant/chat/stream") {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Accept, "text/event-stream")
+            setBody(request)
+            timeout {
+                requestTimeoutMillis = config.chatStreamTimeoutMs
+                socketTimeoutMillis = config.timeoutMs
+            }
+        }.execute { response -> emitAll(response.chatEvents()) }
+    }.catch { e ->
+        // Only the request's own failures land here, never the collector's.
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        emit(ChatStreamEvent.Failed(streamError(e)))
     }
 }
 
@@ -176,63 +170,6 @@ internal suspend inline fun <T> guarded(call: () -> NetworkResult<T>): NetworkRe
         NetworkResult.Error(message = e.message ?: "Unknown network error", kind = ErrorKind.OFFLINE)
     }
 
-/** The events of a stream response, ending at its first terminal event. */
-private suspend fun HttpResponse.chatEvents(): Flow<ChatStreamEvent> = flow {
-    when {
-        status.value == HTTP_NOT_FOUND -> emit(ChatStreamEvent.NotSupported)
-        !status.isSuccess() -> emit(ChatStreamEvent.Failed(toError()))
-        else -> emitAll(readEvents(bodyAsChannel()))
-    }
-}
-
-private fun readEvents(channel: ByteReadChannel): Flow<ChatStreamEvent> = flow {
-    val parser = SseParser()
-    var line = channel.readUTF8Line(Int.MAX_VALUE)
-    while (line != null) {
-        val event = parser.feed(line)?.let(::toStreamEvent)
-        if (event != null) emit(event)
-        if (event is ChatStreamEvent.Done || event is ChatStreamEvent.Failed) return@flow
-        line = channel.readUTF8Line(Int.MAX_VALUE)
-    }
-    emit(ChatStreamEvent.Failed(offline("The answer stopped before it finished.")))
-}
-
-/** One server-sent event as the app's event; null for an event it skips. */
-private fun toStreamEvent(event: SseEvent): ChatStreamEvent? = when (event.event) {
-    "delta" -> ChatStreamEvent.Delta(streamJson.decodeFromString<DeltaData>(event.data).text)
-    "reset" -> ChatStreamEvent.Reset(resetReason(streamJson.decodeFromString<ResetData>(event.data).reason))
-    "done" -> ChatStreamEvent.Done(streamJson.decodeFromString<ChatResponse>(event.data))
-    "error" -> ChatStreamEvent.Failed(
-        NetworkResult.Error(
-            message = streamJson.decodeFromString<ErrorBody>(event.data).detail,
-            code = HTTP_SERVICE_UNAVAILABLE,
-            kind = ErrorKind.SERVER_BUSY,
-        ),
-    )
-    else -> null
-}
-
-private fun resetReason(reason: String): ResetReason = when (reason) {
-    "tool_call" -> ResetReason.TOOL_CALL
-    "grounding" -> ResetReason.GROUNDING
-    else -> ResetReason.OTHER
-}
-
-private fun offline(message: String) = NetworkResult.Error(message = message, kind = ErrorKind.OFFLINE)
-
-/** The same JSON settings as the client's content negotiation. */
-private val streamJson = Json {
-    ignoreUnknownKeys = true
-    isLenient = true
-    coerceInputValues = true
-}
-
-@Serializable
-private data class DeltaData(val text: String)
-
-@Serializable
-private data class ResetData(val reason: String = "")
-
 internal suspend inline fun <reified T> HttpResponse.decode(): NetworkResult<T> =
     if (status.isSuccess()) NetworkResult.Success(body()) else toError()
 
@@ -252,7 +189,7 @@ private suspend fun HttpResponse.serverDetail(): String? =
 
 /** The backend's structured error body: `{"error": ..., "detail": ...}`. */
 @Serializable
-private data class ErrorBody(val error: String = "", val detail: String = "")
+internal data class ErrorBody(val error: String = "", val detail: String = "")
 
 /**
  * Classifies an HTTP error status for the UI.
@@ -269,8 +206,6 @@ internal fun errorKindFor(status: Int, fromBackend: Boolean = true): ErrorKind =
 }
 
 private const val HTTP_TOO_MANY_REQUESTS = 429
-private const val HTTP_NOT_FOUND = 404
-private const val HTTP_SERVICE_UNAVAILABLE = 503
 
 private val SERVER_BUSY_CODES = 502..504
 private val CLIENT_ERROR_CODES = 400..499
