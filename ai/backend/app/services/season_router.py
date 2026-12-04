@@ -54,6 +54,14 @@ _DERBIES = {
     "der klassiker": ("Bayern Munich", "Dortmund"),
     "le classique": ("Paris SG", "Marseille"),
 }
+# Starts the note the chat service adds after a question with the user's
+# favourite team (ADR 031); the router reads it apart from the question.
+ABOUT_ME = "\n\n(About me: I support "
+# "Tell us" and "let us know" are figures of speech, not the fan's team.
+_FIRST_PERSON = re.compile(
+    r"\b(we|our|ours|my (team|club|side))\b"
+    r"|(?<!tell )(?<!show )(?<!give )(?<!let )\bus\b"
+)
 _PLAYER = re.compile(
     r"\b(top ?scorers?|golden boot|assists?|players?|hat ?tricks?|goalscorers?)\b"
 )
@@ -108,10 +116,18 @@ class SeasonRouter:
         service: SeasonService | None = getattr(self._state, "season_service", None)
         if service is None:
             return None
-        text = normalise(question)
+        asked, _, about_me = question.partition(ABOUT_ME)
+        text = normalise(asked)
         if _PLAYER.search(text):
             return Route(reply=PLAYER_REPLY)
+        if "derby" in text and not any(name in text for name in _DERBIES):
+            return None  # "the derby" alone: the model asks which one
         teams = self._teams(text, service)
+        # The favourite team counts only for "we" or when no team is named:
+        # in "Who does Liverpool play next?" it is not the opponent (#236).
+        if about_me and (not teams or _FIRST_PERSON.search(text)):
+            favourite = self._teams(normalise(about_me), service)
+            teams += [team for team in favourite if team not in teams]
         league = _league(text) or (teams[0][1] if teams else None)
         current = service.current_season(league or self._competitions.default)
         season = _season(text, current)
