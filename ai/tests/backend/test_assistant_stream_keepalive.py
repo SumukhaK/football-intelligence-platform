@@ -30,10 +30,11 @@ def _slow_events(
 
 def test_a_silent_model_gets_keepalive_comments_then_its_event() -> None:
     """Comment lines fill the silence; the event still follows them."""
-    release, closed, entered = threading.Event(), [], threading.Event()
+    release, entered = threading.Event(), threading.Event()
+    closed: list[bool] = []
     response = EventStreamResponse(_slow_events(release, closed, entered), 0.01)
 
-    async def run() -> list[str]:
+    async def run() -> list[str | bytes | memoryview]:
         chunks = []
         async for chunk in response.body_iterator:
             chunks.append(chunk)
@@ -57,7 +58,7 @@ def test_a_fast_model_gets_no_keepalive() -> None:
 
     response = EventStreamResponse(events())
 
-    async def run() -> list[str]:
+    async def run() -> list[str | bytes | memoryview]:
         return [chunk async for chunk in response.body_iterator]
 
     assert asyncio.run(run()) == ['event: delta\ndata: {"text":"one"}\n\n']
@@ -73,7 +74,8 @@ def test_a_disconnect_on_a_keepalive_waits_for_the_model_then_closes(
     2.4 turns a failed send into ClientDisconnect. The model is released
     only after the client has gone, so the close must wait for it.
     """
-    release, closed, entered = threading.Event(), [], threading.Event()
+    release, entered = threading.Event(), threading.Event()
+    closed: list[bool] = []
     response = EventStreamResponse(_slow_events(release, closed, entered), 0.01)
     gone = asyncio.Event()
 
