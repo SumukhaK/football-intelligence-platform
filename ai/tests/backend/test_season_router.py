@@ -185,3 +185,38 @@ def test_next_match_without_a_prediction_lists_only_the_next_one() -> None:
     assert _calls("When is Arsenal's next match?") == [
         ToolCall("team_matches", {"team": "Arsenal", **PL, "limit": 1})
     ]
+
+
+def test_who_do_they_play_next_gets_the_next_fixture() -> None:
+    """Issue #236: "play next" is a next-match question, not left to the model."""
+    assert _calls("Who does Arsenal play next?") == [
+        ToolCall("team_matches", {"team": "Arsenal", **PL, "limit": 1})
+    ]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How does the model work for Arsenal?",
+        "What features does the model use for Arsenal?",
+        "How accurate is the model on Arsenal games?",
+        "How does the model rate Arsenal's attack?",
+        "What are Arsenal's expected goals this season?",
+        "Arsenal's favourite formation",
+    ],
+)
+def test_model_and_pick_words_alone_go_to_the_model(question: str) -> None:
+    """Without a coming match, these are platform or off-topic questions."""
+    assert _router().route(question) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Explain the model's pick for Arsenal's last game",
+        "Why did the model pick Arsenal last week?",
+    ],
+)
+def test_a_past_pick_is_not_answered_with_the_next_prediction(question: str) -> None:
+    """A question about a played match gets results, not the next fixture's odds."""
+    assert [call.name for call in _calls(question)] == ["team_matches"]
