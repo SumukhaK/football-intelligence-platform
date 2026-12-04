@@ -34,6 +34,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -141,14 +142,25 @@ private fun ChatContent(
     val inputDescription = stringResource(Res.string.cd_message_input)
     val sendDescription = stringResource(Res.string.cd_send_message)
 
+    // Saved, so turning the phone keeps the reader's place instead of jumping again.
+    var openedAtEnd by rememberSaveable { mutableStateOf(false) }
+    val questionCount = messages.count { it.role == MessageRole.USER }
+    var seenQuestions by rememberSaveable { mutableIntStateOf(questionCount) }
+
     // A streamed answer grows inside its bubble, so its length counts as a change too.
     val itemCount = chatItemCount(messages, isSending)
     LaunchedEffect(itemCount, messages.lastOrNull()?.text?.length) {
+        if (messages.isEmpty()) return@LaunchedEffect
         val before = listState.layoutInfo
         val lastVisible = before.visibleItemsInfo.lastOrNull()?.index
-        if (messages.isNotEmpty() && followsNewText(lastVisible, before.totalItemsCount)) {
-            listState.animateScrollToItem(itemCount - 1)
+        // Not ">": a new chat starts the count again from zero.
+        val asked = questionCount != seenQuestions
+        if (scrollsToEnd(openedAtEnd, asked, lastVisible, before.totalItemsCount)) {
+            listState.scrollToEnd(itemCount - 1)
         }
+        // Only after the scroll, so a run cancelled mid-scroll tries again.
+        seenQuestions = questionCount
+        openedAtEnd = true
     }
 
     // The outer scaffolds already pad for the bars, so only the keyboard's
