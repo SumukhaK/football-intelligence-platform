@@ -71,8 +71,14 @@ _SEASON_END = re.compile(
     r"\b(this season|end of season|wins?|won|winners?|title|champions?|"
     r"relegat\w*|finish\w*|most goals|clean sheets?)\b"
 )
-_RESULTS = re.compile(r"\b(results?|form|last|recent|did|next (game|match|fixture))\b")
+_NEXT_MATCH = re.compile(r"\b(next (game|match|fixture|opponent)|play next)\b")
+_RESULTS = re.compile(rf"\b(results?|form|last|recent|did)\b|{_NEXT_MATCH.pattern}")
 _PREDICT = re.compile(r"\b(win|wins|winner|beat|predict\w*|chances?|odds)\b")
+# "What does the model say" and "the pick" ask for the prediction too, but only
+# about a coming match: without it a small model guesses the opponent, date and
+# venue (issue #236). Alone, "model" is a question about the platform.
+_PICK = re.compile(r"\b(model (say|says|think|thinks)|picks?|favou?rites?)\b")
+_PAST = re.compile(r"\b(last|did|was|were|previous)\b")
 _MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 _HOLIDAYS = {
     "boxing day": (12, 27),  # "after Boxing Day": the table once its games are in
@@ -171,9 +177,15 @@ class SeasonRouter:
         season: str | None,
     ) -> Route:
         """Results and fixtures, plus a prediction of the next match when asked."""
-        predicting = season is None and _PREDICT.search(text) is not None
-        # When predicting, only the next match matters; a long list distracts.
-        limit = 1 if predicting else None
+        coming = opponent is not None or _NEXT_MATCH.search(text) is not None
+        asks_pick = _PICK.search(text) is not None and not _PAST.search(text)
+        predicting = season is None and (
+            _PREDICT.search(text) is not None or (asks_pick and coming)
+        )
+        # For a prediction or "next match", only the next match matters; a long
+        # list of results and fixtures distracts a small model.
+        next_only = season is None and _NEXT_MATCH.search(text) is not None
+        limit = 1 if predicting or next_only else None
         calls = [_matches_call(team, league, opponent, season, limit)]
         fixtures = getattr(self._state, "fixtures_service", None)
         if predicting and fixtures is not None:
