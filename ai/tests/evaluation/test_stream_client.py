@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
@@ -12,6 +15,7 @@ from fastapi.testclient import TestClient
 from evaluation.stream_client import (
     STREAM_PATH,
     StreamAsker,
+    ask_streamed,
     check_stream,
     parse_events,
 )
@@ -98,12 +102,45 @@ def _client(body: str) -> TestClient:
     return TestClient(app)
 
 
+def test_time_to_first_delta_is_not_the_whole_answer() -> None:
+    """The first delta is timed when it arrives, not when the answer ends."""
+    app = FastAPI()
+
+    async def events() -> AsyncIterator[str]:
+        yield 'event: delta\ndata: {"text":"Hi."}\n\n'
+        await asyncio.sleep(1.0)
+        yield 'event: done\ndata: {"answer":"Hi."}\n\n'
+
+    @app.post(STREAM_PATH)
+    def stream() -> StreamingResponse:
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    with TestClient(app) as client:
+        started = time.monotonic()
+        answer = ask_streamed(client, {"message": "Hi?"})
+        total_ms = (time.monotonic() - started) * 1000
+    assert answer.problems == []
+    assert answer.ttft_ms is not None
+    assert total_ms >= 1000
+    assert answer.ttft_ms < 500
+
+
+def test_a_failed_check_fails_the_case() -> None:
+    """StreamAsker.passed keeps a case's own verdict unless its stream failed."""
+    with _client(_read("truncated")) as client:
+        asker = StreamAsker(client)
+        asker.ask("Arsenal?")
+    assert asker.passed("Arsenal?", True) is False
+    assert asker.passed("Chelsea?", True) is True
+    assert asker.passed("Chelsea?", False) is False
+
+
 def test_the_asker_keeps_answers_resets_and_failures() -> None:
     """StreamAsker returns done's answer and records what each stream did."""
-    asker = StreamAsker(_client(_read("tool_reset")))
-    assert asker.ask("Leeds?") == (
-        "The model gives Leeds a 38% chance against Brentford."
-    )
+    with _client(_read("tool_reset")) as client:
+        asker = StreamAsker(client)
+        answer = asker.ask("Leeds?")
+    assert answer == ("The model gives Leeds a 38% chance against Brentford.")
     assert asker.resets == ["tool_call"]
     assert asker.failed == {}
     assert len(asker.ttfts) == 1
@@ -112,7 +149,9 @@ def test_the_asker_keeps_answers_resets_and_failures() -> None:
 
 def test_a_failed_stream_marks_its_question() -> None:
     """A stream without done fails its case and still returns the shown text."""
-    asker = StreamAsker(_client(_read("truncated")))
-    assert asker.ask("Arsenal?") == "Arsenal are favourites"
+    with _client(_read("truncated")) as client:
+        asker = StreamAsker(client)
+        answer = asker.ask("Arsenal?")
+    assert answer == "Arsenal are favourites"
     assert asker.failed == {"Arsenal?": ["no terminal event"]}
     assert "STREAM-FAIL  Arsenal?: no terminal event" in asker.summary()
