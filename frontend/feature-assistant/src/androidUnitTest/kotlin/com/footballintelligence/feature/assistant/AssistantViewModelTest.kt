@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource
 class AssistantViewModelTest {
 
     private val repository = mockk<AssistantRepository>()
+    private val dispatcher = UnconfinedTestDispatcher()
     private var clock = 0L
     private var ids = 0
     private val sentHistory = mutableListOf<List<HistoryTurn>>()
@@ -62,7 +63,7 @@ class AssistantViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(dispatcher)
         val history = slot<List<HistoryTurn>>()
         val id = slot<String>()
         coEvery { repository.chat(any(), capture(id), capture(history), any()) } answers {
@@ -184,6 +185,64 @@ class AssistantViewModelTest {
         events.trySend(ChatStreamEvent.Done(answer("Half done.")))
         vm.newChat()
         assertEquals(AssistantUiState.Idle, vm.state.value)
+    }
+
+    @Test
+    fun `throttled words show at the end of the window when the model pauses`() {
+        val events = streamed("Pause?")
+        val vm = viewModel(updateIntervalMs = 50L)
+        vm.send("Pause?")
+        events.trySend(ChatStreamEvent.Delta("One"))
+        clock += 10
+        events.trySend(ChatStreamEvent.Delta(" two"))
+        assertEquals("One", vm.last().text)
+        dispatcher.scheduler.advanceTimeBy(39)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("One", vm.last().text)
+        dispatcher.scheduler.advanceTimeBy(1)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("One two", vm.last().text)
+    }
+
+    @Test
+    fun `a first word right after a reset shows at the end of the window`() {
+        val events = streamed("Reset?")
+        val vm = viewModel(updateIntervalMs = 50L)
+        vm.send("Reset?")
+        events.trySend(ChatStreamEvent.Delta("Let me check."))
+        events.trySend(ChatStreamEvent.Reset(ResetReason.TOOL_CALL))
+        clock += 5
+        events.trySend(ChatStreamEvent.Delta("Leeds"))
+        assertEquals("", vm.last().text)
+        dispatcher.scheduler.advanceTimeBy(50)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("Leeds", vm.last().text)
+    }
+
+    @Test
+    fun `no pending redraw runs after done or a failure`() {
+        val done = streamed("Done?")
+        val vm = viewModel(updateIntervalMs = 50L)
+        vm.send("Done?")
+        done.trySend(ChatStreamEvent.Delta("One"))
+        clock += 10
+        done.trySend(ChatStreamEvent.Delta(" two"))
+        done.trySend(ChatStreamEvent.Done(answer("One two.")))
+        dispatcher.scheduler.advanceTimeBy(100)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(listOf("Done?", "One two."), vm.texts())
+        assertEquals(false, vm.last().isStreaming)
+
+        val failed = streamed("Fail?")
+        vm.send("Fail?")
+        failed.trySend(ChatStreamEvent.Delta("Half"))
+        clock += 10
+        failed.trySend(ChatStreamEvent.Delta(" more"))
+        failed.trySend(ChatStreamEvent.Failed(NetworkResult.Error("Gone", kind = ErrorKind.OFFLINE)))
+        dispatcher.scheduler.advanceTimeBy(100)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("Gone", vm.last().text)
+        assertEquals(ErrorKind.OFFLINE, vm.last().errorKind)
     }
 
     @Test
