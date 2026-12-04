@@ -1,5 +1,7 @@
 package com.footballintelligence.feature.assistant
 
+import com.footballintelligence.core.model.ChatMessage
+import com.footballintelligence.core.model.MessageRole
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -22,5 +24,30 @@ class ChatScrollTest {
     @Test
     fun `an empty or unmeasured list follows`() {
         assertEquals(true, followsNewText(lastVisibleIndex = null, itemCount = 0))
+    }
+
+    private val question = ChatMessage(MessageRole.USER, "Arsenal?")
+    private val answer = ChatMessage(MessageRole.ASSISTANT, "Arsenal win.")
+
+    @Test
+    fun `an empty chat is one item, the welcome`() {
+        assertEquals(1, chatItemCount(emptyList(), isSending = false))
+    }
+
+    @Test
+    fun `a chat at rest is its messages`() {
+        assertEquals(2, chatItemCount(listOf(question, answer), isSending = false))
+    }
+
+    @Test
+    fun `before the first word the dots count but the empty bubble does not`() {
+        val empty = ChatMessage(MessageRole.ASSISTANT, "", isStreaming = true)
+        assertEquals(2, chatItemCount(listOf(question, empty), isSending = true))
+    }
+
+    @Test
+    fun `while text streams there are no dots`() {
+        val growing = ChatMessage(MessageRole.ASSISTANT, "Arsenal", isStreaming = true)
+        assertEquals(2, chatItemCount(listOf(question, growing), isSending = true))
     }
 }
