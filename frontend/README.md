@@ -96,6 +96,7 @@ on a screen fetches fresh data.
    ```
 
 2. Launch an Android emulator (API 26+). The app calls API v2 at `http://10.0.2.2:8000/v2` (emulator localhost alias).
+   For a real phone over USB, see [On a real phone](#on-a-real-phone).
 
 3. Build and install:
    ```bash
@@ -159,6 +160,23 @@ The staging build sends crash reports to Firebase Crashlytics once the user
 has accepted the notice (ADR 028). It needs the owner's Firebase config at
 `app/src/staging/google-services.json`, which is kept out of Git; without it
 the build still works and sends nothing. The `local` build has no Firebase code.
+
+### On a real phone
+
+10.0.2.2 only exists inside the emulator. On a phone plugged in over USB,
+forward the port and point the `local` build at the phone's own localhost:
+
+```bash
+adb reverse tcp:8000 tcp:8000
+```
+
+```properties
+# frontend/local.properties
+local.baseUrl=http://127.0.0.1:8000
+```
+
+Then build `assembleLocalDebug` as above. `-PlocalBaseUrl=...` works too. The
+debug build already allows plain HTTP to `127.0.0.1` and `localhost`.
 
 The rest of the network settings are in `core-network/src/commonMain/.../NetworkConfig.kt`:
 
