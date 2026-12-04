@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -352,8 +353,14 @@ private fun UnavailableContent(reason: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** TalkBack reads a finished answer once; a growing one is only labelled. */
-private fun Modifier.answerSemantics(message: ChatMessage, answering: String): Modifier = semantics {
-    if (message.isStreaming) contentDescription = answering
-    if (message.role == MessageRole.ASSISTANT && !message.isStreaming) liveRegion = LiveRegionMode.Polite
-}
+/**
+ * TalkBack reads a finished answer once; a growing one is only labelled.
+ * The growing text is cleared from the tree, or TalkBack would focus it
+ * instead of the label (issue #230).
+ */
+private fun Modifier.answerSemantics(message: ChatMessage, answering: String): Modifier =
+    when (bubbleAccessibility(message)) {
+        BubbleAccessibility.LABELLED_ANSWERING -> clearAndSetSemantics { contentDescription = answering }
+        BubbleAccessibility.ANNOUNCED -> semantics { liveRegion = LiveRegionMode.Polite }
+        BubbleAccessibility.PLAIN -> this
+    }
