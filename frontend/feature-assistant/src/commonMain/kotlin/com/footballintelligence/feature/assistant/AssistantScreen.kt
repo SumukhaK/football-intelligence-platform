@@ -135,11 +135,12 @@ private fun ChatContent(
     val sendDescription = stringResource(Res.string.cd_send_message)
 
     // A streamed answer grows inside its bubble, so its length counts as a change too.
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-        val layout = listState.layoutInfo
-        val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index
-        if (messages.isNotEmpty() && followsNewText(lastVisible, layout.totalItemsCount)) {
-            listState.animateScrollToItem(layout.totalItemsCount - 1)
+    val itemCount = chatItemCount(messages, isSending)
+    LaunchedEffect(itemCount, messages.lastOrNull()?.text?.length) {
+        val before = listState.layoutInfo
+        val lastVisible = before.visibleItemsInfo.lastOrNull()?.index
+        if (messages.isNotEmpty() && followsNewText(lastVisible, before.totalItemsCount)) {
+            listState.animateScrollToItem(itemCount - 1)
         }
     }
 
