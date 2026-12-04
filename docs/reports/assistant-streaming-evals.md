@@ -18,25 +18,25 @@ Each of the four assistant evals ran twice per model: plain, through `POST /v2/a
 
 ## Time to the first word
 
-Median time from the request to the first `delta`, across each eval's cases (`StreamAsker.summary()`):
+Median time from the request to the first `delta`, across each eval's streamed cases, on the hosted model (rerun on 4 December after the eval client was fixed to time the first delta as it arrives):
 
-| Eval | Local (CPU, no GPU on this PC) | Hosted |
-|---|---|---|
-| Grounding | 15,078 ms | 2,485 ms |
-| Abstention | 14,789 ms | 2,968 ms |
-| Season | 9,000 ms | 1,547 ms |
-| Conversation | 20,890 ms | 2,672 ms |
+| Eval | Hosted |
+|---|---|
+| Grounding | 813 ms |
+| Abstention | 977 ms |
+| Season | 1,062 ms |
+| Conversation | 1,046 ms |
 
-The first word still waits for the safety check, retrieval and the tool rounds (contract section 5, duty 1), so on tool questions most of this time is before streaming starts. E01 (#195) measures it again end to end on the phone.
+The first runs timed the first delta through the `TestClient`, which buffers the whole response, so their figures (hosted 1.5 to 3.0 s, local 9 to 21 s) were the time to the whole answer, not the first word. The local model was not rerun for this table: it runs on CPU on this PC, and its pass counts above do not depend on the timing. The first word still waits for the safety check, retrieval and the tool rounds (contract section 5, duty 1); E01 (#195) measures it again end to end on the phone.
 
 ## Resets seen
 
 | Model | `tool_call` | `grounding` |
 |---|---|---|
 | Local | 1 (abstention) | 2 (conversation, first run; 2 again in the second) |
-| Hosted | 0 | 2 (conversation) |
+| Hosted | 0 | 2 (conversation, in both streamed runs) |
 
-Every grounding reset was followed by a retried answer that passed its check, and no streamed delta ever held an invented number (the stream gate, #182).
+Every grounding reset was followed by a retried answer that passed its check (the stream gate, #182). The evals score the answer after the last reset, as the app keeps it.
 
 ## Differences explained
 

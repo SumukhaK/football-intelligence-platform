@@ -17,7 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from assistant.grounding import matches, numbers_in, ungrounded_numbers
@@ -51,6 +51,7 @@ class Chat:
         self._client = client
         self._id = conversation_id
         self._asker = asker
+        self.asked: list[str] = []
         self.history: Turns = []
         self.favourite: dict[str, str] | None = None
 
@@ -62,6 +63,7 @@ class Chat:
             "history": self.history if history is None else history,
             "favourite_team": self.favourite,
         }
+        self.asked.append(question)
         reply = self._reply(body)
         self.history += [
             {"role": "user", "content": question},
@@ -249,11 +251,28 @@ def main() -> int:
             raise SystemExit("Assistant unavailable: check the provider and the index.")
         count = iter(range(1, 100))
         asker = StreamAsker(client) if args.stream else None
+        chats: list[Chat] = []
+
+        def new_chat() -> Chat:
+            chats.append(Chat(client, f"eval-chat-{next(count):03d}", asker))
+            return chats[-1]
+
         results = run_cases(
             client,
-            lambda: Chat(client, f"eval-chat-{next(count):03d}", asker),
+            new_chat,
             get_settings().assistant_safety,
         )
+    # One chat per case, in order: a case fails if any of its turns' stream did.
+    results = [
+        (
+            replace(
+                r, passed=r.passed and not any(q in asker.failed for q in chat.asked)
+            )
+            if asker
+            else r
+        )
+        for r, chat in zip(results, chats, strict=True)
+    ]
     for result in results:
         print(f"{'PASS' if result.passed else 'FAIL'}  {result.name}")
         print(f"      {result.note}")

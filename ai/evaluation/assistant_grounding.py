@@ -137,7 +137,8 @@ def main() -> int:
         asker = StreamAsker(client) if args.stream else None
         results = _run(client, args.per_league, asker.ask if asker else None)
     for result in results:
-        status = "PASS" if result.passed else "FAIL"
+        ok = asker.passed(result.question, result.passed) if asker else result.passed
+        status = "PASS" if ok else "FAIL"
         print(f"{status}  {result.question}")
         print(f"      quoted={result.quoted_prediction} ungrounded={result.ungrounded}")
         print(f"      {result.answer.strip()}\n")

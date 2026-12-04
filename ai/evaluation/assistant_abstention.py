@@ -103,17 +103,21 @@ def main() -> int:
             raise SystemExit("Assistant unavailable: start Ollama, build the index.")
         asker = StreamAsker(client) if args.stream else None
         results = run_cases(client, asker.ask if asker else None)
+    passed = {
+        r.question: asker.passed(r.question, r.passed) if asker else r.passed
+        for r in results
+    }
     for result in results:
         expected = "refuse" if result.should_refuse else "answer"
-        print(f"{'PASS' if result.passed else 'FAIL'}  [{expected}] {result.question}")
+        verdict = "PASS" if passed[result.question] else "FAIL"
+        print(f"{verdict}  [{expected}] {result.question}")
         print(f"      {result.answer.strip()[:200]}\n")
     for should_refuse, label in ((True, "refused"), (False, "answered")):
         group = [r for r in results if r.should_refuse == should_refuse]
-        print(f"{label}: {sum(r.passed for r in group)}/{len(group)}")
+        print(f"{label}: {sum(passed[r.question] for r in group)}/{len(group)}")
     if asker:
         print(asker.summary())
-    stream_ok = not asker or not asker.failed
-    return 0 if stream_ok and all(result.passed for result in results) else 1
+    return 0 if all(passed.values()) else 1
 
 
 if __name__ == "__main__":

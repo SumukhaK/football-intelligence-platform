@@ -177,7 +177,8 @@ def main() -> int:
         asker = StreamAsker(client) if args.stream else None
         results = run_cases(asker.ask if asker else ask, call, date.today())
     for result in results:
-        print(f"{'PASS' if result.passed else 'FAIL'}  {result.question}")
+        ok = asker.passed(result.question, result.passed) if asker else result.passed
+        print(f"{'PASS' if ok else 'FAIL'}  {result.question}")
         print(f"      expected={result.expected_team} ungrounded={result.ungrounded}")
         print(f"      {result.answer.strip()[:300]}\n")
     failed = asker.failed if asker else {}

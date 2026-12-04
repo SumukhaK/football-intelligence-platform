@@ -15,8 +15,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import anyio
+
 STREAM_PATH = "/v2/assistant/chat/stream"
 _TERMINAL = ("done", "error")
+_HTTP_OK = 200
 
 
 @dataclass
@@ -72,17 +75,77 @@ def check_stream(events: list[tuple[str, dict[str, Any]]]) -> StreamedAnswer:
 def ask_streamed(
     client: Any, body: dict[str, Any], clock: Callable[[], float] = time.monotonic
 ) -> StreamedAnswer:
-    """Post ``body`` to the stream endpoint and check what comes back."""
-    started, first, lines = clock(), None, []
-    with client.stream("POST", STREAM_PATH, json=body) as response:
-        response.raise_for_status()
-        for line in response.iter_lines():
-            if first is None and line == "event: delta":
-                first = clock()
-            lines.append(line)
-    answer = check_stream(parse_events("\n".join(lines)))
-    answer.ttft_ms = None if first is None else (first - started) * 1000
+    """Post ``body`` to the stream endpoint and check what comes back.
+
+    The app is called directly through the TestClient's portal, because the
+    TestClient itself buffers a response before handing it over, which would
+    make the time to the first delta the time to the whole answer.
+    """
+    stream = _AsgiStream(client, json.dumps(body).encode(), clock)
+    started = clock()
+    client.portal.call(
+        client.app, _scope(len(stream.body)), stream.receive, stream.send
+    )
+    if stream.status != _HTTP_OK:
+        raise RuntimeError(f"The stream answered HTTP {stream.status}")
+    answer = check_stream(parse_events(b"".join(stream.chunks).decode("utf-8")))
+    if stream.first is not None:
+        answer.ttft_ms = (stream.first - started) * 1000
     return answer
+
+
+def _scope(length: int) -> dict[str, Any]:
+    return {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": STREAM_PATH,
+        "raw_path": STREAM_PATH.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(length).encode()),
+        ],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+        "state": {},
+    }
+
+
+class _AsgiStream:
+    """The request and response sides of one streamed call to the app."""
+
+    def __init__(self, client: Any, body: bytes, clock: Callable[[], float]) -> None:
+        self.body = body
+        self.status: int | None = None
+        self.chunks: list[bytes] = []
+        self.first: float | None = None
+        self._clock = clock
+        self._sent = False
+        # The client stays connected until the response ends: an early
+        # disconnect would cancel the stream.
+        self._ended = client.portal.call(anyio.Event)
+
+    async def receive(self) -> dict[str, Any]:
+        if not self._sent:
+            self._sent = True
+            return {"type": "http.request", "body": self.body, "more_body": False}
+        await self._ended.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(self, message: dict[str, Any]) -> None:
+        if message["type"] == "http.response.start":
+            self.status = message["status"]
+        elif message["type"] == "http.response.body":
+            chunk = message.get("body", b"")
+            if self.first is None and b"event: delta" in chunk:
+                self.first = self._clock()
+            self.chunks.append(chunk)
+            if not message.get("more_body", False):
+                self._ended.set()
 
 
 class StreamAsker:
@@ -104,6 +167,10 @@ class StreamAsker:
         if streamed.problems:
             self.failed[body["message"]] = streamed.problems
         return streamed.response or {"answer": streamed.shown, "signature": None}
+
+    def passed(self, question: str, passed: bool) -> bool:
+        """A case passes only when its answer passed and its stream checks did."""
+        return passed and question not in self.failed
 
     def ask(self, question: str) -> str:
         """The streamed answer to ``question``."""
