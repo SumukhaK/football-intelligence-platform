@@ -156,8 +156,7 @@ private fun ChatContent(
         // Not ">": a new chat starts the count again from zero.
         val asked = questionCount != seenQuestions
         if (scrollsToEnd(openedAtEnd, asked, lastVisible, before.totalItemsCount)) {
-            // The offset is clamped to the end, so a tall last bubble shows its bottom.
-            listState.scrollToItem(itemCount - 1, scrollOffset = Int.MAX_VALUE)
+            listState.scrollToEnd(itemCount - 1)
         }
         // Only after the scroll, so a run cancelled mid-scroll tries again.
         seenQuestions = questionCount

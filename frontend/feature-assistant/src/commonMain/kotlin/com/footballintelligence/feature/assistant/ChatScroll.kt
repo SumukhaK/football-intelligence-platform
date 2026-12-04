@@ -1,5 +1,7 @@
 package com.footballintelligence.feature.assistant
 
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import com.footballintelligence.core.model.ChatMessage
 
 /**
@@ -35,3 +37,16 @@ fun scrollsToEnd(
     itemCount: Int,
 ): Boolean =
     !openedAtEnd || asked || (lastVisibleIndex != null && followsNewText(lastVisibleIndex, itemCount))
+
+/**
+ * Scrolls to the end of the item at [lastIndex], so a bubble taller than the
+ * screen shows its newest lines. The remainder is measured, not passed as a
+ * huge offset, which the list's own arithmetic could overflow.
+ */
+suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+    scrollToItem(lastIndex)
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return
+    val hidden = last.offset + last.size + info.afterContentPadding - info.viewportEndOffset
+    if (hidden > 0) scrollBy(hidden.toFloat())
+}
