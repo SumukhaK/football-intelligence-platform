@@ -55,6 +55,7 @@ import com.footballintelligence.core.ui.KickoffLoader
 import com.footballintelligence.core.ui.appBarColors
 import com.footballintelligence.core.ui.errorMessage
 import com.footballintelligence.feature.assistant.resources.Res
+import com.footballintelligence.feature.assistant.resources.answer_interrupted
 import com.footballintelligence.feature.assistant.resources.assistant_title
 import com.footballintelligence.feature.assistant.resources.cd_assistant_answering
 import com.footballintelligence.feature.assistant.resources.cd_message_input
@@ -64,6 +65,7 @@ import com.footballintelligence.feature.assistant.resources.input_placeholder
 import com.footballintelligence.feature.assistant.resources.new_chat
 import com.footballintelligence.feature.assistant.resources.questions_left
 import com.footballintelligence.feature.assistant.resources.questions_used_up
+import com.footballintelligence.feature.assistant.resources.retry
 import com.footballintelligence.feature.assistant.resources.source_item
 import com.footballintelligence.feature.assistant.resources.sources
 import com.footballintelligence.feature.assistant.resources.unavailable_body
@@ -81,6 +83,7 @@ fun AssistantScreen(
     actions: @Composable RowScope.() -> Unit = {},
     onNewChat: () -> Unit = {},
     questionsLeft: Int? = null,
+    onRetry: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -115,6 +118,7 @@ fun AssistantScreen(
                 isSending = isSending,
                 onSend = onSend,
                 questionsLeft = questionsLeft,
+                onRetry = onRetry,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -127,6 +131,7 @@ private fun ChatContent(
     isSending: Boolean,
     onSend: (String) -> Unit,
     questionsLeft: Int?,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -159,7 +164,9 @@ private fun ChatContent(
                 }
             }
             items(shownMessages(messages)) { message ->
-                MessageBubble(message = message)
+                // Only the latest interrupted answer can be asked again.
+                val canRetry = message.interrupted && message === messages.last() && !isSending
+                MessageBubble(message = message, canRetry = canRetry, onRetry = onRetry)
             }
             if (showTypingDots(isSending, messages)) {
                 item {
@@ -222,7 +229,7 @@ private fun QuestionsLeft(count: Int) {
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, canRetry: Boolean = false, onRetry: () -> Unit = {}) {
     val isUser = message.role == MessageRole.USER
     val answering = stringResource(Res.string.cd_assistant_answering)
     Row(
@@ -233,40 +240,8 @@ private fun MessageBubble(message: ChatMessage) {
             modifier = Modifier.widthIn(max = 300.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (isUser) 16.dp else 4.dp,
-                            bottomEnd = if (isUser) 4.dp else 16.dp,
-                        ),
-                    )
-                    .background(
-                        if (isUser) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    )
-                    .padding(12.dp),
-            ) {
-                val error = message.errorKind?.let { errorMessage(it, message.text) }
-                Text(
-                    text = when {
-                        isUser -> AnnotatedString(message.text)
-                        error != null -> AnnotatedString(error)
-                        else -> formatAnswer(message.text, streaming = message.isStreaming)
-                    },
-                    color = if (isUser) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            if (message.text.isNotEmpty() || !message.interrupted) BubbleText(message, isUser)
+            if (message.interrupted) InterruptedNote(canRetry, onRetry)
             if (message.sources.isNotEmpty()) {
                 SourcesSection(message.sources)
             }
@@ -277,6 +252,60 @@ private fun MessageBubble(message: ChatMessage) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** The bubble itself: the question, the answer or a plain-language error. */
+@Composable
+private fun BubbleText(message: ChatMessage, isUser: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(
+                RoundedCornerShape(
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomStart = if (isUser) 16.dp else 4.dp,
+                    bottomEnd = if (isUser) 4.dp else 16.dp,
+                ),
+            )
+            .background(
+                if (isUser) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+            )
+            .padding(12.dp),
+    ) {
+        val error = message.errorKind?.let { errorMessage(it, message.text) }
+        Text(
+            text = when {
+                isUser -> AnnotatedString(message.text)
+                error != null -> AnnotatedString(error)
+                else -> formatAnswer(message.text, streaming = message.isStreaming)
+            },
+            color = if (isUser) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** "Answer interrupted", with Retry on the latest one (issue #232). */
+@Composable
+private fun InterruptedNote(canRetry: Boolean, onRetry: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(Res.string.answer_interrupted),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (canRetry) {
+            TextButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
         }
     }
 }

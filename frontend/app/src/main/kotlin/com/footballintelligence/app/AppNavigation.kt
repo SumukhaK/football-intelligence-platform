@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -278,6 +280,8 @@ private fun AppNavHost(
             val state by vm.state.collectAsState()
             val isSending by vm.isSending.collectAsState()
             val questionsLeft by vm.questionsLeft.collectAsState()
+            // Leaving the app is the last sure moment to keep a growing answer (ADR 038).
+            LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveNow() }
             AssistantScreen(
                 uiState = state,
                 isSending = isSending,
@@ -285,6 +289,7 @@ private fun AppNavHost(
                 actions = settingsAction,
                 onNewChat = vm::newChat,
                 questionsLeft = questionsLeft,
+                onRetry = vm::retry,
             )
         }
 
