@@ -10,7 +10,7 @@ Licensed under the [MIT License](LICENSE). Match data, fixtures and crests come 
 
 [![Watch the demo](docs/showcase/demo-video/thumbnail.png)](https://fip-ai.dev/demo.mp4)
 
-**▶ [Watch the 2½-minute walkthrough of v2.6.3](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026): narrated, with English subtitles. It shows the assistant following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
+**▶ [Watch the 2½-minute walkthrough of v2.6.3](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
 
 ---
 
@@ -249,6 +249,8 @@ The assistant is instructed, by system prompt, to answer **only** from retrieved
 
 **Tool calling (ADR 018).** For a match prediction, its explanation or a league's upcoming fixtures, the model calls `predict_match`, `explain_match` or `upcoming_fixtures`. These run the same services as `/v2/predict`, `/v2/explain` and `/v2/fixtures`, in-process, so the assistant quotes exactly what the API returns from the live model, cited as `[source: tool <name>]`. The chat model must support tool calling; both defaults do.
 
+**Streamed answers (ADR 037).** `POST /v2/assistant/chat/stream` sends the answer as server-sent events while the model writes it, and the app shows typing dots, then the growing answer. The safety check, retrieval and tool calls still finish before the first word, numbers and citations are held back until they are checked, and the tokens are charged when the stream ends. `ASSISTANT_STREAMING=false` turns the route off, and the app then falls back to `POST /v2/assistant/chat`, which older apps keep using. On staging the first word now arrives after a median of 1.8 s, against 2.8 s for the whole answer before; the slowest answers still wait for slow model calls ([end-to-end report](docs/reports/assistant-streaming-e2e.md)).
+
 **Season tools and router (ADR 021).** Two internal tools answer season questions: `team_matches` (results, head-to-head and the next meeting this season) and `league_table` (the table on any date; for a date still ahead, each remaining fixture is simulated 10,000 times with the goals model to give expected points, goals and clean sheets and the chance of finishing first, top four or bottom three). A rule-based router reads every question first: player and next-season questions get a fixed reply without the model, and table, results and derby questions get their tool calls decided in code, so the 7B model only writes the answer. Season eval (`evaluation.assistant_season`): **7 of 7**, against 3 of 7 without the router.
 
 **Evaluation** (run locally on 7 October 2026 with `qwen2.5:7b-instruct`; both need Ollama and the trained model, so CI runs only their scoring tests):
@@ -294,6 +296,7 @@ FastAPI serves two API versions (ADR 014), documented automatically via OpenAPI 
 | `/v2/explain` | POST | Prediction plus SHAP attribution in plain football language |
 | `/v2/insights` | POST | Likely scores, expected goals and goal markets from the goals model |
 | `/v2/assistant/chat` | POST | RAG-grounded football Q&A, with tools and a season router |
+| `/v2/assistant/chat/stream` | POST | The same answer streamed as server-sent events (ADR 037) |
 | `/v2/teams/{team}/crest`, `/v2/competitions/{competition}/emblem` | GET | Redirect to the crest or emblem image (ADR 020) |
 | `/v2/auth/*`, `/v2/me` | POST/GET | Invite-only sign-in and consent (ADR 022) |
 
@@ -388,7 +391,9 @@ Staging (`football-api-staging`, Cloud Run, asia-south1). Read on **22 October 2
 
 Workers AI time to first token: **p50 486 ms, p95 1,280 ms** (18 streamed calls on 22 October 2026, same model for both versions).
 
-Samples are small, so p95 moves a lot between versions. v2.6.3's higher p95 comes mostly from traffic mix: assistant chats were 11% of its requests against 1% on v2.6.0, and the p95 request is itself a chat. Health probes (`/v2/live`, `/v2/ready`, `/v2/health`) are left out; with them, requests are 687 and 218. Crashes count unhandled 500s (`app.crash`) and container restarts. The app doesn't stream answers yet (see [future improvements](docs/roadmap/future-improvements.md)), so time to first answer is the full answer time. Time to first token comes from a separate streaming benchmark against the same model (`gemma-4-26b-a4b-it`, thinking off), sent from a PC in India rather than from Cloud Run, with short prompts, so it is a best case.
+Streamed answers (on `develop`, not released yet), staging revision `00007` on 4 December 2026, from the server's `assistant.answer` logs: time to first word **p50 1,846 ms, p95 11,228 ms** (12 answers); without a tool p50 1,312 ms and p95 1,475 ms (6), with one p50 2,741 ms (6). p95 is the slowest answer: one tool answer waited 11.2 s for the model. Details in the [end-to-end report](docs/reports/assistant-streaming-e2e.md).
+
+Samples are small, so p95 moves a lot between versions. v2.6.3's higher p95 comes mostly from traffic mix: assistant chats were 11% of its requests against 1% on v2.6.0, and the p95 request is itself a chat. Health probes (`/v2/live`, `/v2/ready`, `/v2/health`) are left out; with them, requests are 687 and 218. Crashes count unhandled 500s (`app.crash`) and container restarts. v2.6.3 doesn't stream answers, so its time to first answer is the full answer time. Time to first token comes from a separate streaming benchmark against the same model (`gemma-4-26b-a4b-it`, thinking off), sent from a PC in India rather than from Cloud Run, with short prompts, so it is a best case.
 
 ---
 
