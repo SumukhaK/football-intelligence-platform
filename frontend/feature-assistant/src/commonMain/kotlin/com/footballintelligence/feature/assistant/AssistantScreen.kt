@@ -153,13 +153,14 @@ private fun ChatContent(
         if (messages.isEmpty()) return@LaunchedEffect
         val before = listState.layoutInfo
         val lastVisible = before.visibleItemsInfo.lastOrNull()?.index
-        val asked = questionCount > seenQuestions
-        seenQuestions = questionCount
-        when (chatScroll(openedAtEnd, asked, lastVisible, before.totalItemsCount)) {
-            ChatScroll.JUMP -> listState.scrollToItem(itemCount - 1)
-            ChatScroll.FOLLOW -> listState.animateScrollToItem(itemCount - 1)
-            ChatScroll.STAY -> Unit
+        // Not ">": a new chat starts the count again from zero.
+        val asked = questionCount != seenQuestions
+        if (scrollsToEnd(openedAtEnd, asked, lastVisible, before.totalItemsCount)) {
+            // The offset is clamped to the end, so a tall last bubble shows its bottom.
+            listState.scrollToItem(itemCount - 1, scrollOffset = Int.MAX_VALUE)
         }
+        // Only after the scroll, so a run cancelled mid-scroll tries again.
+        seenQuestions = questionCount
         openedAtEnd = true
     }
 

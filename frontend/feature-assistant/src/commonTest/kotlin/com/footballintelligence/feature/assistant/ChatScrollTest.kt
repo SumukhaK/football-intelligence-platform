@@ -53,25 +53,31 @@ class ChatScrollTest {
 
     @Test
     fun `a chat opens at its newest message the first time it has any`() {
-        val move = chatScroll(openedAtEnd = false, asked = false, lastVisibleIndex = 1, itemCount = 8)
-        assertEquals(ChatScroll.JUMP, move)
+        val moves = scrollsToEnd(openedAtEnd = false, asked = false, lastVisibleIndex = 1, itemCount = 8)
+        assertEquals(true, moves)
     }
 
     @Test
     fun `sending a question scrolls to it even when the reader is scrolled up`() {
-        val move = chatScroll(openedAtEnd = true, asked = true, lastVisibleIndex = 1, itemCount = 8)
-        assertEquals(ChatScroll.FOLLOW, move)
+        val moves = scrollsToEnd(openedAtEnd = true, asked = true, lastVisibleIndex = 1, itemCount = 8)
+        assertEquals(true, moves)
     }
 
     @Test
     fun `a growing answer is followed from the bottom`() {
-        val move = chatScroll(openedAtEnd = true, asked = false, lastVisibleIndex = 7, itemCount = 8)
-        assertEquals(ChatScroll.FOLLOW, move)
+        val moves = scrollsToEnd(openedAtEnd = true, asked = false, lastVisibleIndex = 7, itemCount = 8)
+        assertEquals(true, moves)
     }
 
     @Test
     fun `a growing answer leaves a reader who scrolled up where they are`() {
-        val move = chatScroll(openedAtEnd = true, asked = false, lastVisibleIndex = 1, itemCount = 8)
-        assertEquals(ChatScroll.STAY, move)
+        val moves = scrollsToEnd(openedAtEnd = true, asked = false, lastVisibleIndex = 1, itemCount = 8)
+        assertEquals(false, moves)
+    }
+
+    @Test
+    fun `an unmeasured list after the chat was opened keeps its place`() {
+        val moves = scrollsToEnd(openedAtEnd = true, asked = false, lastVisibleIndex = null, itemCount = 8)
+        assertEquals(false, moves)
     }
 }

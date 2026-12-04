@@ -21,31 +21,17 @@ fun chatItemCount(messages: List<ChatMessage>, isSending: Boolean): Int =
         shownMessages(messages).size +
         (if (showTypingDots(isSending, messages)) 1 else 0)
 
-/** How the chat list moves when its messages change. */
-enum class ChatScroll {
-    /** Straight to the newest item, with no animation. */
-    JUMP,
-
-    /** Animate down to the newest item. */
-    FOLLOW,
-
-    /** Leave the list where the reader put it. */
-    STAY,
-}
-
 /**
- * Where the chat list goes when its messages change: a saved chat opens at its
- * newest message, and a question just sent is always brought into view; past
- * that, a growing answer is followed only from the bottom (issue #237).
+ * Whether the chat list moves to the end of its newest message: a saved chat
+ * opens there, and a question just sent is always brought into view; past
+ * that, a growing answer is followed only from the bottom (issue #237). An
+ * unmeasured list after the chat was opened (the phone turned, or the tab
+ * came back) keeps the reader's place.
  */
-fun chatScroll(
+fun scrollsToEnd(
     openedAtEnd: Boolean,
     asked: Boolean,
     lastVisibleIndex: Int?,
     itemCount: Int,
-): ChatScroll =
-    when {
-        !openedAtEnd -> ChatScroll.JUMP
-        asked || followsNewText(lastVisibleIndex, itemCount) -> ChatScroll.FOLLOW
-        else -> ChatScroll.STAY
-    }
+): Boolean =
+    !openedAtEnd || asked || (lastVisibleIndex != null && followsNewText(lastVisibleIndex, itemCount))
