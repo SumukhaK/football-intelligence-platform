@@ -72,7 +72,13 @@ _SEASON_END = re.compile(
     r"relegat\w*|finish\w*|most goals|clean sheets?)\b"
 )
 _RESULTS = re.compile(r"\b(results?|form|last|recent|did|next (game|match|fixture))\b")
-_PREDICT = re.compile(r"\b(win|wins|winner|beat|predict\w*|chances?|odds)\b")
+_NEXT_MATCH = re.compile(r"\bnext (game|match|fixture)\b")
+# "What does the model say" and "the pick" ask for the prediction too; without
+# it a small model guesses the opponent, date and venue (issue #236).
+_PREDICT = re.compile(
+    r"\b(win|wins|winner|beat|predict\w*|chances?|odds|picks?|favou?rites?|"
+    r"model|expect\w*)\b"
+)
 _MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 _HOLIDAYS = {
     "boxing day": (12, 27),  # "after Boxing Day": the table once its games are in
@@ -172,8 +178,9 @@ class SeasonRouter:
     ) -> Route:
         """Results and fixtures, plus a prediction of the next match when asked."""
         predicting = season is None and _PREDICT.search(text) is not None
-        # When predicting, only the next match matters; a long list distracts.
-        limit = 1 if predicting else None
+        # For a prediction or "next match", only the next match matters; a long
+        # list of results and fixtures distracts a small model.
+        limit = 1 if predicting or _NEXT_MATCH.search(text) else None
         calls = [_matches_call(team, league, opponent, season, limit)]
         fixtures = getattr(self._state, "fixtures_service", None)
         if predicting and fixtures is not None:
