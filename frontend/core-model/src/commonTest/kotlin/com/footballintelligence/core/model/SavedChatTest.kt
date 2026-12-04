@@ -21,6 +21,7 @@ class SavedChatTest {
                     errorKind = ErrorKind.OFFLINE,
                     isStreaming = true,
                 ),
+                ChatMessage(role = MessageRole.ASSISTANT, text = "", interrupted = true),
             ),
         )
         assertEquals(chat, savedChatFromJson(chat.toJson()))

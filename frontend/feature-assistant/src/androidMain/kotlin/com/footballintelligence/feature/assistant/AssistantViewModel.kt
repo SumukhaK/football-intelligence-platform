@@ -70,13 +70,13 @@ class AssistantViewModel(
     /** Saves the chat as it stands, including an answer still growing. */
     fun saveNow() {
         if (conversationHistory.isEmpty()) return
-        chatStore.save(SavedChat(conversationId, lastActivity, conversationHistory.toList()))
+        chatStore.save(SavedChat(conversationId, lastActivity, conversationHistory.takeLast(MAX_SAVED_MESSAGES)))
     }
 
     /** Asks the last interrupted answer's question again, in its place. */
     fun retry() {
-        if (_isSending.value) return
-        val index = conversationHistory.indexOfLast { it.interrupted }
+        if (_isSending.value || conversationHistory.lastOrNull()?.interrupted != true) return
+        val index = conversationHistory.lastIndex
         val question = conversationHistory.getOrNull(index - 1)?.takeIf { it.role == MessageRole.USER } ?: return
         conversationHistory.removeAt(index)
         conversationHistory.removeAt(index - 1)
@@ -183,6 +183,7 @@ class AssistantViewModel(
             bubble.index?.let { conversationHistory.removeAt(it) }
             bubble.index = null
             _state.value = AssistantUiState.Unavailable(error.message)
+            saveNow()
         } else {
             finish(bubble, ChatMessage(role = MessageRole.ASSISTANT, text = error.message, errorKind = error.kind))
         }
@@ -226,6 +227,9 @@ private const val STREAM_UPDATE_INTERVAL_MS = 50L
 
 /** After this long without a question the next one starts a new conversation. */
 private const val IDLE_RESET_MILLIS = 30 * 60 * 1000L
+
+/** Messages kept on the phone: well past the 4 exchanges sent as history, so the file stays small. */
+private const val MAX_SAVED_MESSAGES = 100
 
 private const val ID_LENGTH = 16
 private const val ID_RADIX = 36

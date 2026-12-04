@@ -143,6 +143,24 @@ class AssistantChatRestoreTest {
     }
 
     @Test
+    fun `an interrupted answer is never sent as history`() {
+        store.save(SavedChat("conv-1", clock, listOf(user("Q"), answer("Half", streaming = true))))
+        every { repository.chatStream("Next", any(), any(), any()) } returns
+            flowOf(ChatStreamEvent.Done(response("A")))
+        viewModel().send("Next")
+        verify { repository.chatStream("Next", any(), emptyList(), any()) }
+    }
+
+    @Test
+    fun `retry does nothing when the interrupted answer is not the last message`() {
+        val saved = listOf(user("Q1"), answer("Half", streaming = true), user("Q2"), answer("A2"))
+        store.save(SavedChat("conv-1", clock, saved))
+        val vm = viewModel()
+        vm.retry()
+        assertEquals(listOf("Q1", "Half", "Q2", "A2"), vm.messages().map { it.text })
+    }
+
+    @Test
     fun `new chat clears the saved conversation`() {
         store.save(SavedChat("conv-1", clock, listOf(user("Q"), answer("A"))))
         viewModel().newChat()

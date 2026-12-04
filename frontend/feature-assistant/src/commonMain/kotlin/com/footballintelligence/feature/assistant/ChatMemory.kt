@@ -12,7 +12,7 @@ private const val MAX_TURN_CHARS = 1500
 
 /**
  * The history to send with the next question: the last 4 question-and-answer
- * pairs whose answer the server signed and has finished. Errors and answers too long to send
+ * pairs whose answer the server signed and has finished, not interrupted. Errors and answers too long to send
  * whole are left out with their question, since an altered answer would fail
  * its signature.
  */
@@ -23,6 +23,7 @@ fun historyWindow(messages: List<ChatMessage>): List<HistoryTurn> = messages
             answer.role == MessageRole.ASSISTANT &&
             answer.signature != null &&
             !answer.isStreaming &&
+            !answer.interrupted &&
             question.text.length <= MAX_TURN_CHARS &&
             answer.text.length <= MAX_TURN_CHARS
     }

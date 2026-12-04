@@ -28,11 +28,13 @@ message were gone (issue #232).
 - An answer that was still arriving is shown with its text and marked
   **Answer interrupted**. A question with no answer at all gets an empty
   interrupted reply. The latest one has **Retry**, which asks the question
-  again in its place. Interrupted answers have no signature, so they are never
-  sent back as history.
+  again in its place. Interrupted answers are never sent back as history.
 - The saved chat is filed under a SHA-256 hash of the session token. After
-  sign-out or a different sign-in it is not found and is wiped on the next
-  read; the token itself is never written.
+  sign-out or a different sign-in it is deleted at once, and a save from the
+  old session (an answer finishing after sign-out) is dropped; the token
+  itself is never written.
+- Only the last 100 messages are kept, far more than the 4 exchanges sent as
+  history.
 - **New chat** deletes it.
 
 ## Consequences

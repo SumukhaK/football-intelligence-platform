@@ -11,6 +11,7 @@ import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import java.security.MessageDigest
 
 class PreferencesChatStoreTest {
     private val values = mutableMapOf<String, String>()
@@ -40,13 +41,14 @@ class PreferencesChatStoreTest {
     @Test
     fun `the session that saved the chat gets it back`() {
         val store = PreferencesChatStore(prefs, session)
+        store.load()
         store.save(chat)
         assertEquals(chat, store.load())
     }
 
     @Test
     fun `another session never sees the chat and it is wiped`() {
-        PreferencesChatStore(prefs, session).save(chat)
+        PreferencesChatStore(prefs, session).apply { load() }.save(chat)
         session.signOut()
         session.signIn("B")
         assertNull(PreferencesChatStore(prefs, session).load())
@@ -55,13 +57,23 @@ class PreferencesChatStoreTest {
 
     @Test
     fun `the token itself is never written`() {
-        PreferencesChatStore(prefs, session).save(chat)
-        assertEquals(false, values.keys.any { "A" == it.substringAfter(':') })
+        PreferencesChatStore(prefs, session).apply { load() }.save(chat)
+        val digest = MessageDigest.getInstance("SHA-256").digest("A".toByteArray())
+        assertEquals(setOf("chat:" + digest.joinToString("") { "%02x".format(it) }), values.keys)
+    }
+
+    @Test
+    fun `a save after the session changed is dropped`() {
+        val store = PreferencesChatStore(prefs, session).apply { load() }
+        session.signOut()
+        session.signIn("B")
+        store.save(chat)
+        assertNull(PreferencesChatStore(prefs, session).load())
     }
 
     @Test
     fun `clear removes the chat`() {
-        val store = PreferencesChatStore(prefs, session)
+        val store = PreferencesChatStore(prefs, session).apply { load() }
         store.save(chat)
         store.clear()
         assertNull(store.load())
