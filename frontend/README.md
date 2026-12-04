@@ -206,4 +206,7 @@ instance free yet, so the question never reached the app), never after the
 stream has started. A `404` means the server has no stream route, and the app
 uses `POST /v2/assistant/chat` instead.
 
-For a physical device on your network, change the `local` flavor's `BASE_URL` in `app/build.gradle.kts` to your machine's LAN IP.
+For a physical phone, see [On a real phone](#on-a-real-phone). Over Wi-Fi with your
+machine's LAN IP instead, set `local.baseUrl` to it and also add that IP as a `<domain>` in
+`app/src/debug/res/xml/network_security_config.xml`, which only allows plain HTTP to
+10.0.2.2, localhost and 127.0.0.1.
