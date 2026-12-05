@@ -334,7 +334,7 @@ Those are the counts at v1.0.0.
 
 ## Release v2.7.0 (2026-12-04)
 
-**Deliverables (PRs #172–#242, ADRs 037–038):** the assistant streams its answers. The server sends server-sent events from Ollama and Workers AI through the tool rounds, holds back numbers and citations until they are checked, and logs time to first word; the app shows the typing dots, then the answer as it is written. The chat is kept on the phone when the app closes, with Retry for an answer that was cut off. Keep-alive comments stop a slow first word timing out, local models warm up at startup, and the assistant reads next-match and favourite-team questions correctly. API and app are both 2.7.0.
+**Deliverables (PRs #164–#242, ADRs 037–038):** the assistant streams its answers. The server sends server-sent events from Ollama and Workers AI through the tool rounds, holds back numbers and citations until they are checked, and logs time to first word; the app shows the typing dots, then the answer as it is written. The chat is kept on the phone when the app closes, with Retry for an answer that was cut off. Keep-alive comments stop a slow first word timing out, local models warm up at startup, and the assistant reads next-match and favourite-team questions correctly. API and app are both 2.7.0.
 
 **Git Tag:** v2.7.0
 

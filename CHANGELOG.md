@@ -42,6 +42,7 @@ API and app both move to 2.7.0. The assistant streams its answers. No new settin
 
 - black 26.10.1, filelock 4.2.9 and pyasn1 0.6.5 fix the advisories that failed pip-audit.
 - opentelemetry-api 1.45.2 fixes GHSA-mf5v-w3w3-f6cg; the SDK and FastAPI instrumentation move with it.
+- virtualenv is updated twice for pip-audit, including GHSA-vxj4-q4g9-crj7.
 
 See [v2.7.0](docs/releases/v2.7.0.md).
 

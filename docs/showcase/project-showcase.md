@@ -249,7 +249,7 @@ This showcase document set (`docs/showcase/`) is written for an audience that wa
 
 ## Release Strategy
 
-Semantic versioning, six releases to date:
+Semantic versioning, fourteen releases to date:
 
 | Version | Focus |
 |---|---|

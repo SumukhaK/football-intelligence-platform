@@ -73,7 +73,7 @@ uv run mypy .                # Type checking — should print: Success: no issue
 uv run pytest                # Tests — 1,605 tests
 ```
 
-`uv run pytest` runs all 1,605 tests, including the 36 integration tests. The integration tests need a trained model in `ai/models/latest/` (and one needs network access), so on a clean checkout run `uv run pytest -m "not integration"` (1,410 tests) until you have trained the model below.
+`uv run pytest` runs all 1,605 tests, including the 36 integration tests. The integration tests need a trained model in `ai/models/latest/` (and one needs network access), so on a clean checkout run `uv run pytest -m "not integration"` (1,569 tests) until you have trained the model below.
 
 ---
 

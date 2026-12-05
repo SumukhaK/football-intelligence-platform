@@ -10,6 +10,7 @@ This report checks that the streaming app and backend work together, first again
 - On staging, the first word now arrives after **p50 1,846 ms** (12 answers), against **2,835 ms** for the whole answer on v2.6.3 (7 answers). p95 did not improve in this small sample: **11,228 ms** against 6,064 ms, set by one tool answer that waited 11.2 s for the model. Questions that need no tool get their first word after p50 1,312 ms and p95 1,475 ms.
 - Locally, 9 of 10 checks pass. On staging, 1, 2, 5 and 9 pass, 7 behaves as designed for Cloud Run, 3, 4, 6 and 8 weren't repeated (same code; reasons in the table), and 10 (TalkBack) wasn't done anywhere: the emulator has no sound.
 - Two new findings (see [Findings](#findings)): a slow tool answer locally hit the app's 30 s read timeout before the first word arrived, and the streaming bubble's screen-reader label did not show up in a UI dump, which must be checked on a real phone before the release.
+- Update for the v2.7.0 release: the read timeout is fixed by keep-alive comments (#228, PR 234), and the TalkBack label fix (PR 235) is covered by unit tests; the real-phone TalkBack check (#230) was closed as out of scope.
 
 ## Setup
 
