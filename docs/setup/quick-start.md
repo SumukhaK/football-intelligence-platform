@@ -70,10 +70,10 @@ Confirm the AI workspace is clean before running any pipelines:
 uv run ruff check .          # Linting — should print: All checks passed!
 uv run black --check .       # Formatting — should print: N files would be left unchanged.
 uv run mypy .                # Type checking — should print: Success: no issues found in N source files
-uv run pytest                # Tests — 1,446 tests
+uv run pytest                # Tests — 1,605 tests
 ```
 
-`uv run pytest` runs all 1,446 tests, including the 36 integration tests. The integration tests need a trained model in `ai/models/latest/` (and one needs network access), so on a clean checkout run `uv run pytest -m "not integration"` (1,410 tests) until you have trained the model below.
+`uv run pytest` runs all 1,605 tests, including the 36 integration tests. The integration tests need a trained model in `ai/models/latest/` (and one needs network access), so on a clean checkout run `uv run pytest -m "not integration"` (1,569 tests) until you have trained the model below.
 
 ---
 
@@ -185,7 +185,7 @@ Verify it is running:
 curl http://localhost:8000/v2/health
 # {"status":"ok","model_loaded":true,"explainability_available":true,"assistant_available":false,
 #  "fixture_features_available":true,"insights_available":true,"matches_through":"<date>",
-#  "last_refresh_at":<time or null>,"last_refresh_error":null,"version":"2.6.3"}
+#  "last_refresh_at":<time or null>,"last_refresh_error":null,"version":"2.7.0"}
 ```
 
 Try a prediction. Only the team names are needed; the server computes the features from match history (ADR 008):
@@ -233,7 +233,7 @@ cd frontend
 
 The debug APK is written to `frontend/app/build/outputs/apk/local/debug/app-local-debug.apk`. The `staging` flavor builds a second app for the hosted staging API; see [the frontend README](../../frontend/README.md#backend-base-url).
 
-The app calls the backend at `http://10.0.2.2:8000/v2`, which is the Android emulator's address for your computer. Start the backend (Step 5) before opening the app. If the backend is not reachable, the app shows saved data with an offline banner; pull down to refresh.
+The app calls the backend at `http://10.0.2.2:8000/v2`, which is the Android emulator's address for your computer. On a real phone, set `local.baseUrl` in `frontend/local.properties` to `http://127.0.0.1:8000` after `adb reverse tcp:8000 tcp:8000`; see [On a real phone](../../frontend/README.md#on-a-real-phone). Start the backend (Step 5) before opening the app. If the backend is not reachable, the app shows saved data with an offline banner; pull down to refresh.
 
 > The first run downloads all Gradle and Kotlin dependencies (~500 MB). Subsequent runs use the Gradle cache and complete in seconds.
 
@@ -356,7 +356,7 @@ After setup, verify the following:
 - [ ] `uv run ruff check .` — prints `All checks passed!`
 - [ ] `uv run black --check .` — prints `N files would be left unchanged.`
 - [ ] `uv run mypy .` — prints `Success: no issues found`
-- [ ] `uv run pytest` — all 1,446 tests pass (after training)
+- [ ] `uv run pytest` — all 1,605 tests pass (after training)
 - [ ] The backfill produces `datasets/processed/football_data/match_results_top5_v<ts>.csv`
 - [ ] Feature engineering produces `datasets/features/top5/feature_matrix.parquet`
 - [ ] Training produces `ai/models/latest/model.joblib` and `ai/models/latest/model_card.md`

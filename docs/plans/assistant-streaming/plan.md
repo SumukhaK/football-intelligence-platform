@@ -1,6 +1,6 @@
 # Assistant streaming plan
 
-**Status:** Done (4 December 2026). All issues merged into `develop`; checked end to end and on staging in the [end-to-end report](../../reports/assistant-streaming-e2e.md). The release needs the owner's go-ahead.
+**Status:** Done (4 December 2026). All issues merged into `develop`; checked end to end and on staging in the [end-to-end report](../../reports/assistant-streaming-e2e.md). Released in [v2.7.0](../../releases/v2.7.0.md) on 4 December 2026.
 **Roadmap entry:** [Stream assistant answers token by token](../../roadmap/future-improvements.md#stream-assistant-answers-token-by-token)
 **Ships in:** a minor release of its own (backend and app together).
 **Work:** 21 GitHub issues listed in [tracker.md](tracker.md), run with the prompt stack in [worker-prompts.md](worker-prompts.md); design detail per step in [steps/](steps/); the exact API in [contract.md](contract.md). Start with [README.md](README.md).
