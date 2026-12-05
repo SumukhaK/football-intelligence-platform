@@ -4,13 +4,13 @@
 
 **An AI-first football analytics platform — from raw match data to an explainable, grounded, mobile-native prediction experience.**
 
-[![CI](https://img.shields.io/badge/CI-passing-brightgreen)](.github/workflows) [![Tests](https://img.shields.io/badge/tests-1679-brightgreen)](docs/reports/) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.12-blue)](ai/pyproject.toml) [![Kotlin](https://img.shields.io/badge/kotlin-Compose%20Multiplatform-purple)](frontend/)
+[![CI](https://img.shields.io/badge/CI-passing-brightgreen)](.github/workflows) [![Tests](https://img.shields.io/badge/tests-1922-brightgreen)](docs/reports/) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python](https://img.shields.io/badge/python-3.12-blue)](ai/pyproject.toml) [![Kotlin](https://img.shields.io/badge/kotlin-Compose%20Multiplatform-purple)](frontend/)
 
 Licensed under the [MIT License](LICENSE). Match data, fixtures and crests come from third parties under their own terms; see [Data sources and licences](#data-sources-and-licences).
 
 [![Watch the demo](docs/showcase/demo-video/thumbnail.png)](https://fip-ai.dev/demo.mp4)
 
-**▶ [Watch the 2½-minute walkthrough of v2.6.3](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026): narrated, with English subtitles. It shows the assistant following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
+**▶ [Watch the 2½-minute walkthrough](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
 
 ---
 
@@ -20,7 +20,7 @@ The Football Intelligence Platform ingests 26 seasons of match data from Europe'
 
 It is a complete, working system — not a notebook or a prototype. Twelve build stages take it from an empty repository to a tested, documented, end-to-end product: ingestion → validation → feature engineering → model training → explainability → a FastAPI backend → a locally-grounded RAG assistant → a Compose Multiplatform Android app → full integration testing.
 
-**1,679 tests: 1,446 Python and 233 Android. Every prediction carries a SHAP explanation. The assistant never invents facts. The server refreshes results and fixtures daily without a restart, and the app keeps working offline with the last data it saw.** It is also hosted: since 14 October 2026 a private, invite-only staging service runs on Google Cloud Run, with the assistant on Cloudflare Workers AI, short-term chat memory, a safety check and alerts. Since v2.6.3 the favourite team is saved to the account (ADR 035) and daily token budgets cap what the assistant can cost (ADR 036). The cloud features are all off by default, so the local setup is unchanged.
+**1,922 tests: 1,605 Python and 317 Android. Every prediction carries a SHAP explanation. The assistant never invents facts. The server refreshes results and fixtures daily without a restart, and the app keeps working offline with the last data it saw.** It is also hosted: since 14 October 2026 a private, invite-only staging service runs on Google Cloud Run, with the assistant on Cloudflare Workers AI, short-term chat memory, a safety check and alerts. Since v2.6.3 the favourite team is saved to the account (ADR 035) and daily token budgets cap what the assistant can cost (ADR 036). Since v2.7.0 the assistant streams its answers word by word (ADR 037) and the chat survives closing the app (ADR 038). The cloud features are all off by default, so the local setup is unchanged.
 
 ---
 
@@ -51,9 +51,9 @@ This project demonstrates AI engineering as a discipline: not just "can I train 
 | **Production-shaped backend** | Versioned FastAPI (`/v1` frozen, `/v2` current, ADR 014), server-side match features, upcoming fixtures, a daily in-process data refresh (ADR 013), a per-client rate limit that reads the real client address behind a proxy, request size limits, invite-only sign-in with consent for hosted deployments (ADR 022) using `XXXX-XXXX` invite codes without look-alike characters, opted-in question text kept for 90 days (ADR 034), the favourite team kept on the account (ADR 035), daily per-user and global token budgets for the assistant (ADR 036), liveness and readiness probes, structured errors, OpenAPI docs. The chat route runs the model call in a worker thread, so a slow answer never blocks other requests |
 | **Native Android client** | Compose Multiplatform app with invite-only sign-in and a consent notice, that opens on upcoming fixtures by league (tap one to predict it), with team crests, bottom navigation, a league picker, offline mode with saved data, pull to refresh, MVVM, StateFlow, Koin DI and previews for every screen |
 | **Full reproducibility** | Entire pipeline (ingest → features → train → explain) runs in under 15 seconds from one CLI command |
-| **Observability** | JSON logs to one versioned telemetry contract (1.1.0), a request ID on every request and log line, a hashed `user_ref` (never the email) on requests and assistant turns of signed-in users, OpenTelemetry traces across retrieval, tool calls and generation, retries with backoff on every outbound download, a local Grafana stack, Cloud Monitoring metrics and alerts kept as code (ADR 024), and a separate [observability console](#observability-console) |
+| **Observability** | JSON logs to one versioned telemetry contract (1.2.0), a request ID on every request and log line, a hashed `user_ref` (never the email) on requests and assistant turns of signed-in users, OpenTelemetry traces across retrieval, tool calls and generation, retries with backoff on every outbound download, a local Grafana stack, Cloud Monitoring metrics and alerts kept as code (ADR 024), and a separate [observability console](#observability-console) |
 | **Hosting-ready** | A non-root container image built from a verified artifact snapshot, `/v2/live` and `/v2/ready` probes, a Firestore account store, and a server that refuses unsafe cloud defaults (ADR 025, ADR 026). CI builds and probes the image and scans Python and Gradle dependencies |
-| **End-to-end test coverage** | 1,446 Python tests (including 36 integration tests against the real model, most of which skip on a machine without one) and 233 Android tests (ViewModels written test-first, repositories, network, cache, retries, loader) |
+| **End-to-end test coverage** | 1,605 Python tests (including 36 integration tests against the real model, most of which skip on a machine without one) and 317 Android tests (ViewModels written test-first, repositories, network, cache, retries, loader) |
 | **No cloud needed locally** | Runs entirely on a laptop: no managed database, no cloud LLM, no hosted vector store. The cloud pieces are opt-in settings |
 
 ---
@@ -109,10 +109,10 @@ flowchart TD
 | **Explainability** | SHAP 0.52 (`TreeExplainer`), Matplotlib |
 | **AI Assistant** | Ollama locally (`qwen2.5:7b-instruct`, `nomic-embed-text`); Cloudflare Workers AI hosted (`gemma-4-26b-a4b-it`, `qwen3-embedding-0.6b`); numpy vector store, custom RAG pipeline |
 | **Backend** | FastAPI, Pydantic v2, `pydantic-settings`, uvicorn, OpenTelemetry |
-| **Hosting** | Docker, Cloud Build, Google Cloud Run, Firestore, Secret Manager, Cloud Logging, Trace and Monitoring (invite-only staging live since 14 October 2026, now on v2.6.3) |
+| **Hosting** | Docker, Cloud Build, Google Cloud Run, Firestore, Secret Manager, Cloud Logging, Trace and Monitoring (invite-only staging live since 14 October 2026; paused since 4 December 2026) |
 | **Mobile** | Kotlin, Compose Multiplatform, Ktor client, Koin DI, AndroidX Navigation Compose, Material 3 |
 | **Tooling** | uv (Python dependency management), Gradle 8.8, Ruff, Black, MyPy, Detekt, Spotless, ShellCheck |
-| **Testing** | pytest (1,446 tests), JUnit 5, MockK, Ktor MockEngine (233 tests) |
+| **Testing** | pytest (1,605 tests), JUnit 5, MockK, Ktor MockEngine (317 tests) |
 | **CI/CD** | GitHub Actions: lint, types, tests, container build and probe, pip-audit and OSV-Scanner |
 
 ---
@@ -249,7 +249,9 @@ The assistant is instructed, by system prompt, to answer **only** from retrieved
 
 **Tool calling (ADR 018).** For a match prediction, its explanation or a league's upcoming fixtures, the model calls `predict_match`, `explain_match` or `upcoming_fixtures`. These run the same services as `/v2/predict`, `/v2/explain` and `/v2/fixtures`, in-process, so the assistant quotes exactly what the API returns from the live model, cited as `[source: tool <name>]`. The chat model must support tool calling; both defaults do.
 
-**Season tools and router (ADR 021).** Two internal tools answer season questions: `team_matches` (results, head-to-head and the next meeting this season) and `league_table` (the table on any date; for a date still ahead, each remaining fixture is simulated 10,000 times with the goals model to give expected points, goals and clean sheets and the chance of finishing first, top four or bottom three). A rule-based router reads every question first: player and next-season questions get a fixed reply without the model, and table, results and derby questions get their tool calls decided in code, so the 7B model only writes the answer. Season eval (`evaluation.assistant_season`): **7 of 7**, against 3 of 7 without the router.
+**Streamed answers (ADR 037).** `POST /v2/assistant/chat/stream` sends the answer as server-sent events while the model writes it, and the app shows typing dots, then the growing answer. The safety check, retrieval and tool calls still finish before the first word, numbers and citations are held back until they are checked, and the tokens are charged when the stream ends. `ASSISTANT_STREAMING=false` turns the route off, and the app then falls back to `POST /v2/assistant/chat`, which older apps keep using. On staging the first word now arrives after a median of 1.8 s, against 2.8 s for the whole answer before; the slowest answers still wait for slow model calls ([end-to-end report](docs/reports/assistant-streaming-e2e.md)). While a slow model is still thinking, the server sends a keep-alive comment every 10 s so the app doesn't time out. The chat is kept on the phone when the app closes and restored on reopen; an answer cut off by closing shows "Answer interrupted" with Retry (ADR 038).
+
+**Season tools and router (ADR 021).** Two internal tools answer season questions: `team_matches` (results, head-to-head and the next meeting this season) and `league_table` (the table on any date; for a date still ahead, each remaining fixture is simulated 10,000 times with the goals model to give expected points, goals and clean sheets and the chance of finishing first, top four or bottom three). A rule-based router reads every question first, and reads a fan's favourite team apart from the question, so it only counts for "we", "our", "my team" or when no team is named: player and next-season questions get a fixed reply without the model, and table, results and derby questions get their tool calls decided in code, so the 7B model only writes the answer. Season eval (`evaluation.assistant_season`): **7 of 7**, against 3 of 7 without the router.
 
 **Evaluation** (run locally on 7 October 2026 with `qwen2.5:7b-instruct`; both need Ollama and the trained model, so CI runs only their scoring tests):
 
@@ -294,6 +296,7 @@ FastAPI serves two API versions (ADR 014), documented automatically via OpenAPI 
 | `/v2/explain` | POST | Prediction plus SHAP attribution in plain football language |
 | `/v2/insights` | POST | Likely scores, expected goals and goal markets from the goals model |
 | `/v2/assistant/chat` | POST | RAG-grounded football Q&A, with tools and a season router |
+| `/v2/assistant/chat/stream` | POST | The same answer streamed as server-sent events (ADR 037) |
 | `/v2/teams/{team}/crest`, `/v2/competitions/{competition}/emblem` | GET | Redirect to the crest or emblem image (ADR 020) |
 | `/v2/auth/*`, `/v2/me` | POST/GET | Invite-only sign-in and consent (ADR 022) |
 
@@ -353,6 +356,7 @@ The [Football Dashboard Console](https://github.com/SumukhaK/football-dashboard)
 
 | Version | Date | Highlights |
 |---|---|---|
+| [v2.7.0](docs/releases/v2.7.0.md) | 2026-12-04 | Streamed assistant answers, the chat kept when the app closes, keep-alive for slow answers, next-match fixes |
 | [v2.6.3](docs/releases/v2.6.3.md) | 2026-10-21 | Favourite team saved to the account, daily assistant token budgets, account hardening, session cleanup, UX review polish in the app |
 | [v2.6.0](docs/releases/v2.6.0.md) | 2026-10-17 | Fixes from the staging beta, easy invite codes, the favourite team in chat, opted-in question text, the Drishti model name |
 | [v2.5.1](docs/releases/v2.5.1.md) | 2026-10-15 | Staging live on v2.5.x; README and website updated |
@@ -375,7 +379,7 @@ Android patches between releases have their own notes: [2.6.1](docs/releases/fro
 
 Staging (`football-api-staging`, Cloud Run, asia-south1). Read on **22 October 2026 at 02:23 UTC** from Cloud Logging.
 
-| Metric | v2.6.0 (previous) | v2.6.3 (current) |
+| Metric | v2.6.0 | v2.6.3 |
 |---|---:|---:|
 | Time on staging (UTC) | 16 Oct 20:16 – 21 Oct 13:07 | 21 Oct 15:43 – 19:59 |
 | Requests (excluding health probes) | 217 | 71 |
@@ -388,7 +392,9 @@ Staging (`football-api-staging`, Cloud Run, asia-south1). Read on **22 October 2
 
 Workers AI time to first token: **p50 486 ms, p95 1,280 ms** (18 streamed calls on 22 October 2026, same model for both versions).
 
-Samples are small, so p95 moves a lot between versions. v2.6.3's higher p95 comes mostly from traffic mix: assistant chats were 11% of its requests against 1% on v2.6.0, and the p95 request is itself a chat. Health probes (`/v2/live`, `/v2/ready`, `/v2/health`) are left out; with them, requests are 687 and 218. Crashes count unhandled 500s (`app.crash`) and container restarts. The app doesn't stream answers yet (see [future improvements](docs/roadmap/future-improvements.md)), so time to first answer is the full answer time. Time to first token comes from a separate streaming benchmark against the same model (`gemma-4-26b-a4b-it`, thinking off), sent from a PC in India rather than from Cloud Run, with short prompts, so it is a best case.
+Streamed answers (v2.7.0's streaming code, before its later fixes), staging revision `00007` on 4 December 2026, from the server's `assistant.answer` logs: time to first word **p50 1,846 ms, p95 11,228 ms** (12 answers); without a tool p50 1,312 ms and p95 1,475 ms (6), with one p50 2,741 ms (6). p95 is the slowest answer: one tool answer waited 11.2 s for the model. Details in the [end-to-end report](docs/reports/assistant-streaming-e2e.md).
+
+Samples are small, so p95 moves a lot between versions. v2.6.3's higher p95 comes mostly from traffic mix: assistant chats were 11% of its requests against 1% on v2.6.0, and the p95 request is itself a chat. Health probes (`/v2/live`, `/v2/ready`, `/v2/health`) are left out; with them, requests are 687 and 218. Crashes count unhandled 500s (`app.crash`) and container restarts. v2.6.3 doesn't stream answers, so its time to first answer is the full answer time. Time to first token comes from a separate streaming benchmark against the same model (`gemma-4-26b-a4b-it`, thinking off), sent from a PC in India rather than from Cloud Run, with short prompts, so it is a best case.
 
 ---
 

@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     ]
     default_competition: str = "Premier League"
     draw_possible_threshold: float = DEFAULT_DRAW_POSSIBLE_THRESHOLD
-    api_version: str = "2.6.3"
+    api_version: str = "2.7.0"
     log_level: str = "INFO"
     # `json` writes the telemetry contract's log lines (ADR 024); `text` is for
     # reading logs by eye locally.
@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     # Llama Guard checks each question before anything else, and three
     # harmful questions ban the user (ADR 027); required on Cloud Run.
     assistant_safety: bool = False
+    # POST /v2/assistant/chat/stream (ADR 037); off leaves the route out, so it
+    # answers 404 and the app falls back to POST /v2/assistant/chat.
+    assistant_streaming: bool = True
     ollama_guard_model: str = "llama-guard3:1b"
     workers_ai_guard_model: str = "@cf/meta/llama-guard-3-8b"
     # Signs the assistant's answers so the app can send them back as chat

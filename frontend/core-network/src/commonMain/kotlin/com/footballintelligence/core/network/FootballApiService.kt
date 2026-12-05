@@ -2,6 +2,7 @@ package com.footballintelligence.core.network
 
 import com.footballintelligence.core.model.ChatRequest
 import com.footballintelligence.core.model.ChatResponse
+import com.footballintelligence.core.model.ChatStreamEvent
 import com.footballintelligence.core.model.CompetitionsResponse
 import com.footballintelligence.core.model.ErrorKind
 import com.footballintelligence.core.model.ExplanationResult
@@ -16,19 +17,28 @@ import com.footballintelligence.core.model.TeamOutlook
 import com.footballintelligence.core.model.TeamsResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 /** Typed API service for the Football Intelligence FastAPI backend. */
+@Suppress("TooManyFunctions") // One method per API endpoint.
 interface FootballApiService {
     suspend fun getHealth(): NetworkResult<HealthStatus>
     suspend fun getModel(): NetworkResult<ModelInfo>
@@ -40,11 +50,18 @@ interface FootballApiService {
     suspend fun getInsights(request: PredictionRequest): NetworkResult<Insights>
     suspend fun chat(request: ChatRequest): NetworkResult<ChatResponse>
 
+    /**
+     * Streams the answer to [request] (ADR 037). Ends with [ChatStreamEvent.Done],
+     * [ChatStreamEvent.Failed] or [ChatStreamEvent.NotSupported]; never retried.
+     */
+    fun chatStream(request: ChatRequest): Flow<ChatStreamEvent>
+
     /** [team]'s projected season finish in [competition] (ADR 023). */
     suspend fun getTeamOutlook(team: String, competition: String): NetworkResult<TeamOutlook>
 }
 
 /** Ktor-backed implementation of [FootballApiService]. */
+@Suppress("TooManyFunctions") // One method per API endpoint.
 class KtorFootballApiService(
     private val client: HttpClient,
     private val config: NetworkConfig,
@@ -115,6 +132,22 @@ class KtorFootballApiService(
                 setBody(request)
             }.decode()
         }
+
+    override fun chatStream(request: ChatRequest): Flow<ChatStreamEvent> = flow {
+        client.preparePost("$base/assistant/chat/stream") {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Accept, "text/event-stream")
+            setBody(request)
+            timeout {
+                requestTimeoutMillis = config.chatStreamTimeoutMs
+                socketTimeoutMillis = config.timeoutMs
+            }
+        }.execute { response -> emitAll(response.chatEvents()) }
+    }.catch { e ->
+        // Only the request's own failures land here, never the collector's.
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        emit(ChatStreamEvent.Failed(streamError(e)))
+    }
 }
 
 /**
@@ -156,7 +189,7 @@ private suspend fun HttpResponse.serverDetail(): String? =
 
 /** The backend's structured error body: `{"error": ..., "detail": ...}`. */
 @Serializable
-private data class ErrorBody(val error: String = "", val detail: String = "")
+internal data class ErrorBody(val error: String = "", val detail: String = "")
 
 /**
  * Classifies an HTTP error status for the UI.

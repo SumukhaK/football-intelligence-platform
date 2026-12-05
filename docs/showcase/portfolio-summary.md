@@ -8,7 +8,7 @@
 
 The Football Intelligence Platform is a complete, working AI system for Europe's top five football leagues. It predicts match outcomes, explains every prediction in plain football language, estimates likely scores, lists upcoming fixtures, answers natural-language questions grounded in its own documents and data (including league tables, results and season projections), and serves all of this through a native Android app. One engineer built it end to end: 12 stages up to v1.0.0, then the v2 releases.
 
-It is not a notebook or a prototype. It is a tested (1,580 tests), documented, reproducible system that runs entirely on a laptop with no cloud dependency, and is ready to host: a Python ML pipeline, a versioned FastAPI backend with structured logs and traces, a RAG assistant on Ollama locally or Cloudflare Workers AI when hosted, a container image for Cloud Run, and a Compose Multiplatform Android client. A [3-minute demo video](demo-video/README.md) shows it end to end.
+It is not a notebook or a prototype. It is a tested (1,922 tests), documented, reproducible system that runs entirely on a laptop with no cloud dependency, and is ready to host: a Python ML pipeline, a versioned FastAPI backend with structured logs and traces, a RAG assistant on Ollama locally or Cloudflare Workers AI when hosted that streams its answers word by word, a container image for Cloud Run, and a Compose Multiplatform Android client. A [3-minute demo video](demo-video/README.md) shows it end to end.
 
 **The goal was never "build a model." It was "ship a model as a trustworthy, explainable, usable product."**
 
@@ -30,7 +30,7 @@ It is not a notebook or a prototype. It is a tested (1,580 tests), documented, r
 
 ## Architecture Decisions
 
-Twenty-two ADRs record every structural decision (`docs/adr/`). The most important:
+Thirty-eight ADRs record every structural decision (`docs/adr/`). The most important:
 
 1. **XGBoost** for prediction — strong tabular baseline with exact SHAP `TreeExplainer` support.
 2. **Five leagues, 26 seasons** — data mattered far more than tuning.
@@ -68,7 +68,7 @@ Beyond the ADRs: Clean Architecture with one-directional dependencies in both th
 
 ## Engineering Practices
 
-- **1,580 tests** — 1,373 Python (including 37 against the real trained model) and 207 Android (ViewModels written test-first).
+- **1,922 tests** — 1,605 Python (including 36 against the real trained model) and 317 Android (ViewModels written test-first).
 - **Strict typing** — MyPy on the Python codebase; Kotlin with `val`-by-default and exhaustive `when`.
 - **Conventional commits, ADRs and reports** — every structural decision is recorded; every experiment has a report with the command to reproduce it.
 - **One concern per pull request**, self-reviewed against a written checklist.

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,7 +75,10 @@ def score_unknown_team_answer(
     )
 
 
-def _run(client: Any, per_league: int) -> list[CaseResult]:
+def _run(
+    client: Any, per_league: int, ask: Callable[[str], str] | None = None
+) -> list[CaseResult]:
+    ask = ask or (lambda question: _ask(client, question))
     results = []
     for league in client.get("/v2/competitions").json()["competitions"]:
         name = league["name"]
@@ -93,7 +96,7 @@ def _run(client: Any, per_league: int) -> list[CaseResult]:
                 f"{match['away_team']} in the {name}?"
             )
             outputs = [client.post(path, json=match).json() for path in _ENDPOINTS]
-            answer = _ask(client, question)
+            answer = ask(question)
             # The fixture itself (date, kick-off) is a fair source too.
             outputs.append(fixture)
             results.append(score_prediction_answer(question, answer, outputs))
@@ -101,7 +104,7 @@ def _run(client: Any, per_league: int) -> list[CaseResult]:
     error = client.post(
         _ENDPOINTS[0], json={"home_team": _UNKNOWN_TEAM, "away_team": "Arsenal"}
     ).json()
-    results.append(score_unknown_team_answer(question, _ask(client, question), error))
+    results.append(score_unknown_team_answer(question, ask(question), error))
     return results
 
 
@@ -116,22 +119,33 @@ def main() -> int:
     from fastapi.testclient import TestClient  # noqa: PLC0415
 
     from backend.app.main import create_app  # noqa: PLC0415
+    from evaluation.stream_client import StreamAsker  # noqa: PLC0415
 
     parser = argparse.ArgumentParser(
         description="Check the assistant quotes the API's predictions."
     )
     parser.add_argument("--per-league", type=int, default=2)
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Ask through POST /v2/assistant/chat/stream and check each stream.",
+    )
     args = parser.parse_args()
     with TestClient(create_app()) as client:
         if not client.get("/v2/health").json().get("assistant_available"):
             raise SystemExit("Assistant unavailable: start Ollama, build the index.")
-        results = _run(client, args.per_league)
+        asker = StreamAsker(client) if args.stream else None
+        results = _run(client, args.per_league, asker.ask if asker else None)
     for result in results:
-        status = "PASS" if result.passed else "FAIL"
+        ok = asker.passed(result.question, result.passed) if asker else result.passed
+        status = "PASS" if ok else "FAIL"
         print(f"{status}  {result.question}")
         print(f"      quoted={result.quoted_prediction} ungrounded={result.ungrounded}")
         print(f"      {result.answer.strip()}\n")
-    passed = sum(result.passed for result in results)
+    failed = asker.failed if asker else {}
+    if asker:
+        print(asker.summary())
+    passed = sum(r.passed and r.question not in failed for r in results)
     print(f"{passed}/{len(results)} answers grounded in the API's output.")
     return 0 if passed == len(results) else 1
 

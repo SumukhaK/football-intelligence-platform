@@ -14,6 +14,7 @@ from assistant.prompting.templates import DEFAULT_MIN_RELEVANCE
 from assistant.providers import make_provider
 from assistant.retrieval.vector_store import IndexInfo, VectorStore
 from assistant.services.assistant_service import AssistantResponse, AssistantService
+from assistant.services.streaming_answerer import StreamingAnswerer
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,29 @@ class AssistantPipeline:
                 "Call build_index() or load_index() before get_service()."
             )
         return AssistantService(
+            embedder=self._embedder,
+            generator=self._generator,
+            store=self._store,
+            model_name=self._chat_model,
+            top_k=self._settings.top_k,
+            min_relevance=(
+                self._store.info.min_relevance
+                if self._store.info
+                else DEFAULT_MIN_RELEVANCE
+            ),
+        )
+
+    def get_streaming_answerer(self) -> StreamingAnswerer:
+        """Return a :class:`StreamingAnswerer` backed by the loaded index (ADR 037).
+
+        Raises :class:`IndexNotLoadedError` if the index has not been built or
+        loaded.
+        """
+        if self._store is None:
+            raise IndexNotLoadedError(
+                "Call build_index() or load_index() before get_streaming_answerer()."
+            )
+        return StreamingAnswerer(
             embedder=self._embedder,
             generator=self._generator,
             store=self._store,

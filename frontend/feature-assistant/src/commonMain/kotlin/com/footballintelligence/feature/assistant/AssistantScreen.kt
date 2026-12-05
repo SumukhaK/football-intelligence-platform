@@ -34,13 +34,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -53,7 +57,9 @@ import com.footballintelligence.core.ui.KickoffLoader
 import com.footballintelligence.core.ui.appBarColors
 import com.footballintelligence.core.ui.errorMessage
 import com.footballintelligence.feature.assistant.resources.Res
+import com.footballintelligence.feature.assistant.resources.answer_interrupted
 import com.footballintelligence.feature.assistant.resources.assistant_title
+import com.footballintelligence.feature.assistant.resources.cd_assistant_answering
 import com.footballintelligence.feature.assistant.resources.cd_message_input
 import com.footballintelligence.feature.assistant.resources.cd_send_message
 import com.footballintelligence.feature.assistant.resources.confidence
@@ -61,10 +67,12 @@ import com.footballintelligence.feature.assistant.resources.input_placeholder
 import com.footballintelligence.feature.assistant.resources.new_chat
 import com.footballintelligence.feature.assistant.resources.questions_left
 import com.footballintelligence.feature.assistant.resources.questions_used_up
+import com.footballintelligence.feature.assistant.resources.retry
 import com.footballintelligence.feature.assistant.resources.source_item
 import com.footballintelligence.feature.assistant.resources.sources
 import com.footballintelligence.feature.assistant.resources.unavailable_body
 import com.footballintelligence.feature.assistant.resources.unavailable_title
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Multi-turn chat interface for the Football Intelligence Assistant. */
@@ -78,6 +86,7 @@ fun AssistantScreen(
     actions: @Composable RowScope.() -> Unit = {},
     onNewChat: () -> Unit = {},
     questionsLeft: Int? = null,
+    onRetry: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -112,6 +121,7 @@ fun AssistantScreen(
                 isSending = isSending,
                 onSend = onSend,
                 questionsLeft = questionsLeft,
+                onRetry = onRetry,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -124,6 +134,7 @@ private fun ChatContent(
     isSending: Boolean,
     onSend: (String) -> Unit,
     questionsLeft: Int?,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -131,10 +142,25 @@ private fun ChatContent(
     val inputDescription = stringResource(Res.string.cd_message_input)
     val sendDescription = stringResource(Res.string.cd_send_message)
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    // Saved, so turning the phone keeps the reader's place instead of jumping again.
+    var openedAtEnd by rememberSaveable { mutableStateOf(false) }
+    val questionCount = messages.count { it.role == MessageRole.USER }
+    var seenQuestions by rememberSaveable { mutableIntStateOf(questionCount) }
+
+    // A streamed answer grows inside its bubble, so its length counts as a change too.
+    val itemCount = chatItemCount(messages, isSending)
+    LaunchedEffect(itemCount, messages.lastOrNull()?.text?.length) {
+        if (messages.isEmpty()) return@LaunchedEffect
+        val before = listState.layoutInfo
+        val lastVisible = before.visibleItemsInfo.lastOrNull()?.index
+        // Not ">": a new chat starts the count again from zero.
+        val asked = questionCount != seenQuestions
+        if (scrollsToEnd(openedAtEnd, asked, lastVisible, before.totalItemsCount)) {
+            listState.scrollToEnd(itemCount - 1)
         }
+        // Only after the scroll, so a run cancelled mid-scroll tries again.
+        seenQuestions = questionCount
+        openedAtEnd = true
     }
 
     // The outer scaffolds already pad for the bars, so only the keyboard's
@@ -151,10 +177,12 @@ private fun ChatContent(
                     WelcomeMessage()
                 }
             }
-            items(messages) { message ->
-                MessageBubble(message = message)
+            items(shownMessages(messages)) { message ->
+                // Only the latest interrupted answer can be asked again.
+                val canRetry = message.interrupted && message === messages.last() && !isSending
+                MessageBubble(message = message, canRetry = canRetry, onRetry = onRetry)
             }
-            if (isSending) {
+            if (showTypingDots(isSending, messages)) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                         KickoffLoader(size = 36.dp, modifier = Modifier.padding(8.dp))
@@ -203,7 +231,7 @@ private fun ChatContent(
 private fun QuestionsLeft(count: Int) {
     Text(
         text = if (count > 0) {
-            stringResource(Res.string.questions_left, count)
+            pluralStringResource(Res.plurals.questions_left, count, count)
         } else {
             stringResource(Res.string.questions_used_up)
         },
@@ -215,50 +243,19 @@ private fun QuestionsLeft(count: Int) {
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, canRetry: Boolean = false, onRetry: () -> Unit = {}) {
     val isUser = message.role == MessageRole.USER
+    val answering = stringResource(Res.string.cd_assistant_answering)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().answerSemantics(message, answering),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
         Column(
             modifier = Modifier.widthIn(max = 300.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (isUser) 16.dp else 4.dp,
-                            bottomEnd = if (isUser) 4.dp else 16.dp,
-                        ),
-                    )
-                    .background(
-                        if (isUser) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    )
-                    .padding(12.dp),
-            ) {
-                val error = message.errorKind?.let { errorMessage(it, message.text) }
-                Text(
-                    text = when {
-                        isUser -> AnnotatedString(message.text)
-                        error != null -> AnnotatedString(error)
-                        else -> formatAnswer(message.text)
-                    },
-                    color = if (isUser) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            if (message.text.isNotEmpty() || !message.interrupted) BubbleText(message, isUser)
+            if (message.interrupted) InterruptedNote(canRetry, onRetry)
             if (message.sources.isNotEmpty()) {
                 SourcesSection(message.sources)
             }
@@ -269,6 +266,60 @@ private fun MessageBubble(message: ChatMessage) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** The bubble itself: the question, the answer or a plain-language error. */
+@Composable
+private fun BubbleText(message: ChatMessage, isUser: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(
+                RoundedCornerShape(
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomStart = if (isUser) 16.dp else 4.dp,
+                    bottomEnd = if (isUser) 4.dp else 16.dp,
+                ),
+            )
+            .background(
+                if (isUser) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                },
+            )
+            .padding(12.dp),
+    ) {
+        val error = message.errorKind?.let { errorMessage(it, message.text) }
+        Text(
+            text = when {
+                isUser -> AnnotatedString(message.text)
+                error != null -> AnnotatedString(error)
+                else -> formatAnswer(message.text, streaming = message.isStreaming)
+            },
+            color = if (isUser) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** "Answer interrupted", with Retry on the latest one (issue #232). */
+@Composable
+private fun InterruptedNote(canRetry: Boolean, onRetry: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(Res.string.answer_interrupted),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (canRetry) {
+            TextButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
         }
     }
 }
@@ -314,3 +365,15 @@ private fun UnavailableContent(reason: String, modifier: Modifier = Modifier) {
         )
     }
 }
+
+/**
+ * TalkBack reads a finished answer once; a growing one is only labelled.
+ * The growing text is cleared from the tree, or TalkBack would focus it
+ * instead of the label (issue #230).
+ */
+private fun Modifier.answerSemantics(message: ChatMessage, answering: String): Modifier =
+    when (bubbleAccessibility(message)) {
+        BubbleAccessibility.LABELLED_ANSWERING -> clearAndSetSemantics { contentDescription = answering }
+        BubbleAccessibility.ANNOUNCED -> semantics { liveRegion = LiveRegionMode.Polite }
+        BubbleAccessibility.PLAIN -> this
+    }

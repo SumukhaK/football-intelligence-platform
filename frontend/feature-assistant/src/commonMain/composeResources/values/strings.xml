@@ -5,6 +5,7 @@
     <string name="input_placeholder">Ask about a match or a pick…</string>
     <string name="cd_message_input">Message input</string>
     <string name="cd_send_message">Send message</string>
+    <string name="cd_assistant_answering">Assistant is answering</string>
     <string name="confidence">Confidence: %1$s%</string>
     <string name="sources">Sources</string>
     <string name="source_item">• %1$s (%2$s%)</string>
@@ -12,6 +13,11 @@
     <string name="welcome_body">Ask about upcoming matches or our picks. Answers use the app's data; the assistant may say when it does not have enough information.</string>
     <string name="unavailable_title">Assistant unavailable</string>
     <string name="unavailable_body">The AI assistant requires Ollama running locally with the knowledge index built. %1$s</string>
-    <string name="questions_left">About %1$d questions left today</string>
     <string name="questions_used_up">No questions left today. They come back after midnight UTC.</string>
+    <plurals name="questions_left">
+        <item quantity="one">About %1$d question left today</item>
+        <item quantity="other">About %1$d questions left today</item>
+    </plurals>
+    <string name="answer_interrupted">Answer interrupted</string>
+    <string name="retry">Retry</string>
 </resources>

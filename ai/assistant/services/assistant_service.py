@@ -5,29 +5,20 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, TypeVar
 
-from opentelemetry.trace import StatusCode
-
 from assistant.embeddings.embedder import Embedder
-from assistant.generation.generator import (
-    ChatTurn,
-    Generator,
-    ToolCall,
-    ToolCallingGenerator,
-)
+from assistant.generation.generator import Generator, ToolCallingGenerator
 from assistant.grounding import ungrounded_numbers
-from assistant.prompting.templates import (
-    DEFAULT_MIN_RELEVANCE,
-    build_messages,
-    cited_sources,
-)
-from assistant.retrieval.retriever import RetrievedDoc, retrieve
+from assistant.prompting.templates import DEFAULT_MIN_RELEVANCE, cited_sources
+from assistant.retrieval.retriever import RetrievedDoc
 from assistant.retrieval.vector_store import VectorStore
-from assistant.tools.routing import Route, Router
-from assistant.tools.tool import Tool, ToolResult, run_tool_checked
+from assistant.services.tool_runner import ToolRunner
+from assistant.services.turn import TurnPreparer, TurnStats, plus
+from assistant.tools.routing import Router
+from assistant.tools.tool import Tool
 from shared.telemetry.events import EventName, emit
 from shared.telemetry.tracing import tracer
 
@@ -65,33 +56,6 @@ _NO_INFO_MARKER = "I don't have enough information"
 _MAX_TOOL_ROUNDS = 3
 
 
-@dataclass
-class _Turn:
-    """What happened while answering one question, for its telemetry."""
-
-    started: float
-    rounds: int = 0
-    tools_run: list[str] = field(default_factory=list)
-    prompt_tokens: int | None = None
-    completion_tokens: int | None = None
-    cost_usd: float | None = None
-    history_turns: int = 0
-    history_chars: int = 0
-
-    def add_usage(self, step: ChatTurn) -> None:
-        """Add one model call's reported usage; unreported stays None."""
-        self.prompt_tokens = _plus(self.prompt_tokens, step.prompt_tokens)
-        self.completion_tokens = _plus(self.completion_tokens, step.completion_tokens)
-        self.cost_usd = _plus(self.cost_usd, step.cost_usd)
-
-
-def _plus[N: (int, float)](total: N | None, part: N | None) -> N | None:
-    """Sum two counts where None means not reported."""
-    if part is None:
-        return total
-    return part if total is None else total + part
-
-
 class AssistantService:
     """Retrieval-augmented generation service for football questions.
 
@@ -121,12 +85,21 @@ class AssistantService:
         self._generator = generator
         self._store = store
         self._model_name = model_name
-        self._top_k = top_k
         self._tools = tuple(tools)
-        self._today = today
-        self._router = router
-        self._clock = clock
         self._min_relevance = min_relevance
+        self._clock = clock
+        # Read the clock through self, so a clock swapped in later times every part.
+        self._tool_runner = ToolRunner(self._tools, lambda: self._clock())
+        self._preparer = TurnPreparer(
+            embedder=embedder,
+            store=store,
+            top_k=top_k,
+            router=router,
+            today=today,
+            min_relevance=min_relevance,
+            tool_runner=self._tool_runner,
+            clock=lambda: self._clock(),
+        )
 
     def chat(
         self, question: str, history: Sequence[dict[str, str]] = ()
@@ -143,87 +116,55 @@ class AssistantService:
         question = question.strip()
         if not question:
             raise ValueError("Question must not be empty.")
-
         if self._store.is_empty():
             raise VectorStoreEmptyError(
                 "The knowledge base index is empty. "
                 "Run the assistant pipeline to build the index first."
             )
 
-        turn = _Turn(self._clock(), history_turns=len(history))
-        turn.history_chars = sum(len(message["content"]) for message in history)
-        route = self._route(question)
-        if route is not None and route.reply is not None:
-            response = _routed_reply(route.reply)
-            self._log_answer(question, response, [], turn, routed=True)
+        prepared = self._preparer.prepare(question, history)
+        turn, retrieved = prepared.stats, prepared.retrieved
+        if prepared.routed_reply is not None:
+            response = _routed_reply(prepared.routed_reply)
+            self.log_answer(question, response, [], turn, routed=True)
             return response
-        # A routed question already has its data; documents would only distract.
-        retrieved = self._retrieve(question) if route is None else []
-        # Routed season questions need today's date to read their tool results;
-        # on other questions it made the 7B model refuse documented answers.
-        today = self._today() if route is not None else None
-        messages: list[dict[str, Any]] = list(
-            build_messages(
-                question,
-                retrieved,
-                min_relevance=self._min_relevance,
-                today=today,
-                history=history,
-            )
-        )
-        if route is not None:
-            self._run_calls(messages, route.calls, turn)
-        answer = self._answer(messages, turn)
+        answer = self._answer(prepared.messages, turn)
         if history:
-            answer = self._recheck(messages, answer, turn)
+            answer = self._recheck(prepared.messages, answer, turn)
         response = replace(
             self._response(answer, retrieved),
-            tokens_used=_plus(turn.prompt_tokens, turn.completion_tokens),
+            tokens_used=plus(turn.prompt_tokens, turn.completion_tokens),
         )
-        self._log_answer(question, response, retrieved, turn, routed=False)
+        self.log_answer(question, response, retrieved, turn, routed=False)
         return response
 
-    def _recheck(self, messages: list[dict[str, Any]], answer: str, turn: _Turn) -> str:
+    def _recheck(
+        self, messages: list[dict[str, Any]], answer: str, turn: TurnStats
+    ) -> str:
         """Ask once more when a follow-up's numbers came from no tool this turn.
 
         With history in view the model may reuse or work out an earlier
         number instead of calling the tool again (ADR 030). The sources are
         this turn's user message and tool results, never earlier answers.
         """
-        sources = [m["content"] for m in messages if m["role"] in ("user", "tool")]
-        invented = ungrounded_numbers(answer, sources)
+        invented = ungrounded_numbers(answer, grounding_sources(messages))
         if not invented:
             return answer
-        emit(
-            logger,
-            EventName.GUARDRAIL_EVENT,
-            "A follow-up answer used numbers no tool returned; asking again",
-            kind="grounding",
-            outcome="retried",
-        )
-        messages.append({"role": "assistant", "content": answer})
-        messages.append(
-            {
-                "role": "user",
-                "content": f"These numbers came from no tool in this turn: "
-                f"{', '.join(invented)}. Call the tool again and answer with "
-                "its numbers only.",
-            }
-        )
+        ask_again(messages, answer, invented)
         return self._answer(messages, turn)
 
-    def _log_answer(
+    def log_answer(
         self,
         question: str,
         response: AssistantResponse,
         retrieved: list[RetrievedDoc],
-        turn: _Turn,
+        turn: TurnStats,
         routed: bool,
+        ttft_ms: int | None = None,
+        streamed: bool = False,
     ) -> None:
-        """Log ``assistant.answer``, and ``assistant.abstain`` for a refusal."""
-        path = "router" if routed else "model"
-        if turn.tools_run:
-            path = "model_with_tools"
+        """Log ``assistant.answer``, with ``ttft_ms`` and ``streamed`` (ADR 037)."""
+        path = "model_with_tools" if turn.tools_run else "router" if routed else "model"
         emit(
             logger,
             EventName.ASSISTANT_ANSWER,
@@ -243,15 +184,11 @@ class AssistantService:
             cited=cited_sources(response.answer),
             history_turns=turn.history_turns,
             history_tokens=turn.history_chars // 4,
+            ttft_ms=ttft_ms,
+            streamed=streamed,
         )
         if _NO_INFO_MARKER in response.answer:
-            reason = "model_declined" if retrieved or turn.rounds else "no_retrieval"
-            emit(
-                logger,
-                EventName.ASSISTANT_ABSTAIN,
-                "The answer says the assistant does not know",
-                reason=reason,
-            )
+            _log_abstain(bool(retrieved or turn.rounds))
 
     def _response(
         self, answer: str, retrieved: list[RetrievedDoc]
@@ -265,60 +202,6 @@ class AssistantService:
             retrieved_count=len(retrieved),
         )
 
-    def _route(self, question: str) -> Route | None:
-        """Ask the season router whether it answers ``question``, in a span."""
-        if self._router is None:
-            return None
-        with tracer().start_as_current_span("assistant.route") as span:
-            route = self._router.route(question)
-            span.set_attribute("routed", route is not None)
-            return route
-
-    def _retrieve(self, question: str) -> list[RetrievedDoc]:
-        with tracer().start_as_current_span("assistant.retrieve") as span:
-            with tracer().start_as_current_span("assistant.embed"):
-                query_emb = self._embedder.embed([question])[0]
-            retrieved = retrieve(query_emb, self._store, self._top_k)
-            span.set_attribute("retrieved_count", len(retrieved))
-            return retrieved
-
-    def _run_calls(
-        self,
-        messages: list[dict[str, Any]],
-        calls: Sequence[ToolCall],
-        turn: _Turn,
-        content: str = "",
-    ) -> None:
-        """Run tool calls and append them and their results to ``messages``."""
-        messages.append(_assistant_message(content, calls))
-        turn.rounds += 1
-        for call in calls:
-            started = self._clock()
-            result = self._run_tool(call)
-            turn.tools_run.append(call.name)
-            status = "error" if result.error else "ok"
-            emit(
-                logger,
-                EventName.ASSISTANT_TOOL,
-                f"Tool {call.name} finished: {status}",
-                tool=call.name,
-                status=status,
-                duration_ms=round((self._clock() - started) * 1000),
-                error=result.error,
-            )
-            messages.append(
-                {"role": "tool", "tool_name": call.name, "content": result.content}
-            )
-
-    def _run_tool(self, call: ToolCall) -> ToolResult:
-        """Run one tool call in its own span; a tool error marks the span."""
-        with tracer().start_as_current_span(f"assistant.tool.{call.name}") as span:
-            result = run_tool_checked(self._tools, call.name, call.arguments)
-            span.set_attribute("tool", call.name)
-            if result.error:
-                span.set_status(StatusCode.ERROR)
-            return result
-
     def _generate(self, round_: int, call: Callable[[], _T]) -> _T:
         """Make model call number ``round_`` of this answer, in a span."""
         with tracer().start_as_current_span("assistant.generate") as span:
@@ -326,7 +209,7 @@ class AssistantService:
             span.set_attribute("model", self._model_name)
             return call()
 
-    def _answer(self, messages: list[dict[str, Any]], turn: _Turn) -> str:
+    def _answer(self, messages: list[dict[str, Any]], turn: TurnStats) -> str:
         """Generate the answer, running any tool calls the model makes first."""
         generator = self._generator
         if not self._tools or not isinstance(generator, ToolCallingGenerator):
@@ -337,7 +220,7 @@ class AssistantService:
             turn.add_usage(step)
             if not step.tool_calls:
                 return step.content
-            self._run_calls(messages, step.tool_calls, turn, step.content)
+            self._tool_runner.run_calls(messages, step.tool_calls, turn, step.content)
         emit(
             logger,
             EventName.FALLBACK,
@@ -356,6 +239,41 @@ class VectorStoreEmptyError(RuntimeError):
     """Raised when the vector store has not been populated."""
 
 
+def _log_abstain(had_material: bool) -> None:
+    """Log ``assistant.abstain`` for an answer that says it does not know."""
+    emit(
+        logger,
+        EventName.ASSISTANT_ABSTAIN,
+        "The answer says the assistant does not know",
+        reason="model_declined" if had_material else "no_retrieval",
+    )
+
+
+def grounding_sources(messages: list[dict[str, Any]]) -> list[str]:
+    """What a follow-up's numbers may come from: user messages and tool results."""
+    return [m["content"] for m in messages if m["role"] in ("user", "tool")]
+
+
+def ask_again(messages: list[dict[str, Any]], answer: str, invented: list[str]) -> None:
+    """Log the grounding retry and ask the model for the tools' numbers only."""
+    emit(
+        logger,
+        EventName.GUARDRAIL_EVENT,
+        "A follow-up answer used numbers no tool returned; asking again",
+        kind="grounding",
+        outcome="retried",
+    )
+    messages.append({"role": "assistant", "content": answer})
+    messages.append(
+        {
+            "role": "user",
+            "content": f"These numbers came from no tool in this turn: "
+            f"{', '.join(invented)}. Call the tool again and answer with "
+            "its numbers only.",
+        }
+    )
+
+
 def _routed_reply(reply: str) -> AssistantResponse:
     """A fixed reply chosen by the router; no model or retrieval was used."""
     return AssistantResponse(
@@ -366,16 +284,6 @@ def _routed_reply(reply: str) -> AssistantResponse:
         retrieved_count=0,
         tokens_used=0,
     )
-
-
-def _assistant_message(content: str, calls: Sequence[Any]) -> dict[str, Any]:
-    return {
-        "role": "assistant",
-        "content": content,
-        "tool_calls": [
-            {"function": {"name": c.name, "arguments": c.arguments}} for c in calls
-        ],
-    }
 
 
 def _build_sources(retrieved: list[RetrievedDoc]) -> list[SourceDocument]:

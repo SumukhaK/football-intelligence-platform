@@ -87,7 +87,7 @@ def test_provider_off_loads_no_assistant(tmp_path: Path) -> None:
     with patch("backend.app.config._settings", settings):
         with patch("backend.app.main.get_settings", return_value=settings):
             application = create_app()
-            with patch("backend.app.main.load_assistant") as loader:
+            with patch("backend.app.main.load_assistant_services") as loader:
                 with TestClient(application):
                     assert application.state.chat_service is None
             loader.assert_not_called()
@@ -138,3 +138,32 @@ def test_off_in_the_environment_turns_the_assistant_off(
 ) -> None:
     monkeypatch.setenv("ASSISTANT_PROVIDER", "off")
     assert Settings().assistant_provider is None
+
+
+def test_warm_ollama_models_loads_chat_and_embed_models() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    settings = Settings(assistant_safety=False)
+    with patch("ollama.Client") as client_cls:
+        warm_ollama_models(settings)
+    client = client_cls.return_value
+    client.generate.assert_called_once_with(model=settings.ollama_chat_model)
+    client.embed.assert_called_once_with(model=settings.ollama_embed_model, input="")
+
+
+def test_warm_ollama_models_also_loads_the_guard_when_safety_is_on() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    settings = Settings(assistant_safety=True)
+    with patch("ollama.Client") as client_cls:
+        warm_ollama_models(settings)
+    calls = client_cls.return_value.generate.call_args_list
+    loaded = [c.kwargs["model"] for c in calls]
+    assert loaded == [settings.ollama_chat_model, settings.ollama_guard_model]
+
+
+def test_warm_ollama_models_never_raises() -> None:
+    from backend.app.loaders import warm_ollama_models
+
+    with patch("ollama.Client", side_effect=ConnectionError("no ollama")):
+        warm_ollama_models(Settings())

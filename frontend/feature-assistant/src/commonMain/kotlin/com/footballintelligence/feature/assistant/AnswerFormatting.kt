@@ -18,14 +18,23 @@ private const val BULLET = "•  "
  * The assistant's answer with the little markdown models use made readable:
  * `**bold**` becomes bold text, `*` or `-` list markers become bullets and
  * `[source: ...]` citations are hidden. Anything else, including an unmatched
- * `**`, is shown as written.
+ * `**`, is shown as written, except while the answer is [streaming]: then a
+ * last unmatched `**` is hidden, since its closing marker is still to come.
  */
-fun formatAnswer(text: String): AnnotatedString = buildAnnotatedString {
-    text.replace(CITATION, "").lines().forEachIndexed { index, line ->
+fun formatAnswer(text: String, streaming: Boolean = false): AnnotatedString = buildAnnotatedString {
+    val shown = if (streaming) withoutOpenBold(text) else text
+    shown.replace(CITATION, "").lines().forEachIndexed { index, line ->
         if (index > 0) append('\n')
         val bulleted = LIST_MARKER.find(line)?.let { BULLET + line.substring(it.range.last + 1) } ?: line
         appendWithBold(bulleted)
     }
+}
+
+/** [text] without its last `**` when the markers do not pair up. */
+private fun withoutOpenBold(text: String): String {
+    if (Regex(Regex.escape(BOLD)).findAll(text).count() % 2 == 0) return text
+    val last = text.lastIndexOf(BOLD)
+    return text.removeRange(last, last + BOLD.length)
 }
 
 private fun AnnotatedString.Builder.appendWithBold(line: String) {
