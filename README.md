@@ -15,7 +15,7 @@ analytics, external font or build dependency.
 The page describes the working local product and that it is ready to host. It does not claim a hosted beta,
 a Claude integration, customers or guaranteed hallucination prevention.
 The serving dataset figures come from the refit report in docs/reports.
-The demo video (`demo.mp4`, recorded October 2026) and its poster are served from this folder, clearly dated; the subtitles are burned in, and the transcript is `docs/showcase/demo-video/demo.srt`.
+The demo video (`demo.mp4`, recorded October 2026, with the assistant scene re-recorded and the title updated for v2.7.0 in December 2026) and its poster are served from this folder, clearly dated; the subtitles are burned in, and the transcript is `docs/showcase/demo-video/demo.srt`.
 
 ## Model explainer
 
