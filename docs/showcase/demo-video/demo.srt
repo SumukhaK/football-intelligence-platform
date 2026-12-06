@@ -6,7 +6,7 @@ five leagues.
 
 2
 00:00:06,540 --> 00:00:13,620
-This is version 2.6.3 with streamed answers,
+This is version 2.7.0 with streamed answers,
 recorded on the fourth of December 2026.
 
 3

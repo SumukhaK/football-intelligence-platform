@@ -10,7 +10,7 @@ Licensed under the [MIT License](LICENSE). Match data, fixtures and crests come 
 
 [![Watch the demo](docs/showcase/demo-video/thumbnail.png)](https://fip-ai.dev/demo.mp4)
 
-**▶ [Watch the 2½-minute walkthrough](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
+**▶ [Watch the 2½-minute walkthrough of v2.7.0](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
 
 ---
 
@@ -109,7 +109,7 @@ flowchart TD
 | **Explainability** | SHAP 0.52 (`TreeExplainer`), Matplotlib |
 | **AI Assistant** | Ollama locally (`qwen2.5:7b-instruct`, `nomic-embed-text`); Cloudflare Workers AI hosted (`gemma-4-26b-a4b-it`, `qwen3-embedding-0.6b`); numpy vector store, custom RAG pipeline |
 | **Backend** | FastAPI, Pydantic v2, `pydantic-settings`, uvicorn, OpenTelemetry |
-| **Hosting** | Docker, Cloud Build, Google Cloud Run, Firestore, Secret Manager, Cloud Logging, Trace and Monitoring (invite-only staging live since 14 October 2026; paused since 4 December 2026) |
+| **Hosting** | Docker, Cloud Build, Google Cloud Run, Firestore, Secret Manager, Cloud Logging, Trace and Monitoring (invite-only staging live since 14 October 2026; on v2.7.0 since 6 December 2026, paused until a demo) |
 | **Mobile** | Kotlin, Compose Multiplatform, Ktor client, Koin DI, AndroidX Navigation Compose, Material 3 |
 | **Tooling** | uv (Python dependency management), Gradle 8.8, Ruff, Black, MyPy, Detekt, Spotless, ShellCheck |
 | **Testing** | pytest (1,605 tests), JUnit 5, MockK, Ktor MockEngine (317 tests) |
