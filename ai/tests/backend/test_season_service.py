@@ -40,7 +40,7 @@ MATCHES = pd.DataFrame(
 SCHEDULE = pd.DataFrame(
     [
         ("2026-10-10", "", "Man City", "Arsenal", "Matchday 7"),
-        ("2027-03-20", "2027-03-20T15:00:00+00:00", "Man City", "Man United", "MD 30"),
+        ("2027-03-20", "2027-03-20T15:30:00+01:00", "Man City", "Man United", "MD 30"),
         # Already in the results: must not be offered as upcoming.
         ("2026-08-29", "", "Arsenal", "Man United", "Matchday 2"),
     ],
@@ -89,6 +89,12 @@ def test_derby_lists_this_seasons_result_and_next_meeting() -> None:
     assert result["results"][0]["winner"] == "Man City"
     assert [f["date"] for f in result["upcoming"]] == ["2027-03-20"]
     assert "note" not in result
+
+
+def test_upcoming_kickoff_names_its_zone() -> None:
+    """Kick-off is given in UTC with the zone named; unknown times stay null."""
+    result = _service().team_matches("Man City", PL, SCHEDULE)
+    assert [f["kickoff"] for f in result["upcoming"]] == [None, "14:30 UTC"]
 
 
 def test_finished_derbies_get_a_note() -> None:

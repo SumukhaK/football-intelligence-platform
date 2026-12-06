@@ -7,6 +7,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The assistant gives kick-off times in UTC and says so ("14:30 UTC"), instead of the league's local time with no zone, which disagreed with the app's local time ([#243](https://github.com/SumukhaK/football-intelligence-platform/issues/243)).
+
+---
+
 ## [2.7.0] — 2026-12-04
 
 API and app both move to 2.7.0. The assistant streams its answers. No new settings are needed to deploy it.
