@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -202,11 +202,22 @@ def _result(row: dict[str, Any]) -> dict[str, Any]:
 def _fixture(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "date": row["match_date"],
-        "kickoff": row["kickoff"] or None,
+        "kickoff": _kickoff_utc(row["kickoff"]),
         "home_team": row["home_team"],
         "away_team": row["away_team"],
         "round": row["round"],
     }
+
+
+def _kickoff_utc(value: str) -> str | None:
+    """Kick-off as "14:30 UTC", so the answer names a zone (issue #243).
+
+    The stored time is in the league's own zone; passed as is, the model
+    drops the offset and reads it as the user's time.
+    """
+    if not value:
+        return None
+    return datetime.fromisoformat(value).astimezone(UTC).strftime("%H:%M UTC")
 
 
 def _actual(
