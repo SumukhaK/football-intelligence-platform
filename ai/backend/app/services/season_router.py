@@ -54,6 +54,14 @@ _DERBIES = {
     "der klassiker": ("Bayern Munich", "Dortmund"),
     "le classique": ("Paris SG", "Marseille"),
 }
+# Starts the note the chat service adds after a question with the user's
+# favourite team (ADR 031); the router reads it apart from the question.
+ABOUT_ME = "\n\n(About me: I support "
+# "Tell us" and "let us know" are figures of speech, not the fan's team.
+_FIRST_PERSON = re.compile(
+    r"\b(we|our|ours|my (team|club|side))\b"
+    r"|(?<!tell )(?<!show )(?<!give )(?<!let )\bus\b"
+)
 _PLAYER = re.compile(
     r"\b(top ?scorers?|golden boot|assists?|players?|hat ?tricks?|goalscorers?)\b"
 )
@@ -71,8 +79,14 @@ _SEASON_END = re.compile(
     r"\b(this season|end of season|wins?|won|winners?|title|champions?|"
     r"relegat\w*|finish\w*|most goals|clean sheets?)\b"
 )
-_RESULTS = re.compile(r"\b(results?|form|last|recent|did|next (game|match|fixture))\b")
+_NEXT_MATCH = re.compile(r"\b(next (game|match|fixture|opponent)|play next)\b")
+_RESULTS = re.compile(rf"\b(results?|form|last|recent|did)\b|{_NEXT_MATCH.pattern}")
 _PREDICT = re.compile(r"\b(win|wins|winner|beat|predict\w*|chances?|odds)\b")
+# "What does the model say" and "the pick" ask for the prediction too, but only
+# about a coming match: without it a small model guesses the opponent, date and
+# venue (issue #236). Alone, "model" is a question about the platform.
+_PICK = re.compile(r"\b(model (say|says|think|thinks)|picks?|favou?rites?)\b")
+_PAST = re.compile(r"\b(last|did|was|were|previous)\b")
 _MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 _HOLIDAYS = {
     "boxing day": (12, 27),  # "after Boxing Day": the table once its games are in
@@ -102,10 +116,18 @@ class SeasonRouter:
         service: SeasonService | None = getattr(self._state, "season_service", None)
         if service is None:
             return None
-        text = normalise(question)
+        asked, _, about_me = question.partition(ABOUT_ME)
+        text = normalise(asked)
         if _PLAYER.search(text):
             return Route(reply=PLAYER_REPLY)
+        if "derby" in text and not any(name in text for name in _DERBIES):
+            return None  # "the derby" alone: the model asks which one
         teams = self._teams(text, service)
+        # The favourite team counts only for "we" or when no team is named:
+        # in "Who does Liverpool play next?" it is not the opponent (#236).
+        if about_me and (not teams or _FIRST_PERSON.search(text)):
+            favourite = self._teams(normalise(about_me), service)
+            teams += [team for team in favourite if team not in teams]
         league = _league(text) or (teams[0][1] if teams else None)
         current = service.current_season(league or self._competitions.default)
         season = _season(text, current)
@@ -171,9 +193,15 @@ class SeasonRouter:
         season: str | None,
     ) -> Route:
         """Results and fixtures, plus a prediction of the next match when asked."""
-        predicting = season is None and _PREDICT.search(text) is not None
-        # When predicting, only the next match matters; a long list distracts.
-        limit = 1 if predicting else None
+        coming = opponent is not None or _NEXT_MATCH.search(text) is not None
+        asks_pick = _PICK.search(text) is not None and not _PAST.search(text)
+        predicting = season is None and (
+            _PREDICT.search(text) is not None or (asks_pick and coming)
+        )
+        # For a prediction or "next match", only the next match matters; a long
+        # list of results and fixtures distracts a small model.
+        next_only = season is None and _NEXT_MATCH.search(text) is not None
+        limit = 1 if predicting or next_only else None
         calls = [_matches_call(team, league, opponent, season, limit)]
         fixtures = getattr(self._state, "fixtures_service", None)
         if predicting and fixtures is not None:

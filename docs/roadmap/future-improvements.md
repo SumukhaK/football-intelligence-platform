@@ -4,6 +4,8 @@ Ideas that are agreed in principle but not scheduled. Each one needs its own tas
 
 ## Stream assistant answers token by token
 
+**Status:** done, released in [v2.7.0](../releases/v2.7.0.md) on 4 December 2026 ([end-to-end report](../reports/assistant-streaming-e2e.md)); planned 25 November 2026; the [assistant streaming plan, tracker and step prompts](../plans/assistant-streaming/README.md) hold the design, the prompt stack and the effort; the work is 21 GitHub issues labelled `streaming` (about 13–16 days of issue time).
+
 **Why:** the assistant waits for Workers AI (or Ollama locally) to finish the whole answer before it replies, so the first text a user sees is the complete answer. On staging that was p50 2,835 ms and p95 6,064 ms on v2.6.3, while the model's own time to first token is p50 486 ms and p95 1,280 ms when streamed (benchmark, 22 October 2026). Streaming would let the app show the answer as it is written, and would let us measure real time to first token on staging; today it can only be benchmarked separately (see [Release metrics](../../README.md#release-metrics)).
 
 **What it involves:**

@@ -119,3 +119,5 @@ ADRs are never deleted.
 | [034](034-storing-opted-in-question-text.md) | Storing question text for users who opted in | Accepted |
 | [035](035-server-account-favourites.md) | Server-owned account favourites | Accepted |
 | [036](036-assistant-daily-token-budgets.md) | Daily token budgets for the assistant | Accepted |
+| [037](037-stream-assistant-answers.md) | Stream assistant answers | Accepted |
+| [038](038-keep-the-chat-on-the-phone.md) | Keep the assistant chat on the phone | Accepted |

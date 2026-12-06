@@ -15,37 +15,48 @@ googleServices {
         com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE
 }
 
-// The staging API's HTTPS address, kept out of Git: `staging.baseUrl` in
-// local.properties, or -PstagingBaseUrl=... on the command line.
-val stagingBaseUrl: String =
-    providers.gradleProperty("stagingBaseUrl").orNull
-        ?: Properties()
-            .apply {
-                rootProject
-                    .file("local.properties")
-                    .takeIf { it.exists() }
-                    ?.reader()
-                    ?.use(::load)
-            }.getProperty("staging.baseUrl", "")
+// Addresses kept out of Git: a key in local.properties, or -P<name>=... on the
+// command line, which wins.
+val localProperties =
+    Properties().apply {
+        rootProject
+            .file("local.properties")
+            .takeIf { it.exists() }
+            ?.reader()
+            ?.use(::load)
+    }
+
+fun addressSetting(
+    gradleName: String,
+    fileKey: String,
+    default: String,
+): String = providers.gradleProperty(gradleName).orNull ?: localProperties.getProperty(fileKey, default)
+
+// The staging API's HTTPS address: `staging.baseUrl` or -PstagingBaseUrl=...
+val stagingBaseUrl: String = addressSetting("stagingBaseUrl", "staging.baseUrl", "")
+
+// The local API: the emulator's alias for this PC by default. A real phone
+// with `adb reverse tcp:8000 tcp:8000` needs `local.baseUrl=http://127.0.0.1:8000`.
+val localBaseUrl: String = addressSetting("localBaseUrl", "local.baseUrl", "http://10.0.2.2:8000")
 
 android {
     namespace = "com.footballintelligence.app"
 
     defaultConfig {
         applicationId = "com.footballintelligence.app"
-        versionCode = 13
-        versionName = "2.6.3"
+        versionCode = 14
+        versionName = "2.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // local talks to the API on this PC (the emulator's 10.0.2.2); staging is
+    // local talks to the API on this PC (localBaseUrl above); staging is
     // a separate app beside it, pointed at the hosted staging API.
     flavorDimensions += "environment"
     productFlavors {
         create("local") {
             dimension = "environment"
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8000\"")
+            buildConfigField("String", "BASE_URL", "\"$localBaseUrl\"")
             // No Firebase config, so there is no app to upload R8 mappings to.
             configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
                 mappingFileUploadEnabled = false

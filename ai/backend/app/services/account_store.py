@@ -66,7 +66,7 @@ class QuestionRecord:
     email: str
     asked_at: str
     question: str
-    outcome: str  # "answered", "refused", "strike" or "banned"
+    outcome: str  # "answered", "refused", "strike", "banned" or "stopped" (ADR 037)
     model: str
     conversation_id: str | None
     expires_at: str

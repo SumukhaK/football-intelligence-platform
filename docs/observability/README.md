@@ -25,7 +25,7 @@ the docs pages). Child spans:
 
 | Span | Where |
 |---|---|
-| `assistant.route`, `assistant.retrieve`, `assistant.embed`, `assistant.generate`, `assistant.tool.<name>` | `assistant/services/assistant_service.py` |
+| `assistant.route`, `assistant.retrieve`, `assistant.embed`, `assistant.generate`, `assistant.tool.<name>` | `assistant/services/turn.py`, `assistant/services/assistant_service.py`, `assistant/services/tool_runner.py` |
 | `refresh.run` (the refresh's root), `refresh.download`, `refresh.reload` | `backend/app/services/live_refresh_service.py` |
 | `dependency.<name>` (one per attempt, with a `retry` span event before each retry) | `shared/telemetry/retry.py` |
 
@@ -44,7 +44,7 @@ Where each event is emitted:
 | `ratelimit.rejected` | `backend/app/middleware/rate_limit.py` |
 | `auth.event` | `backend/app/services/account_service.py` |
 | `refresh.run`, `fallback` (refresh) | `backend/app/services/live_refresh_service.py` |
-| `assistant.answer`, `assistant.tool`, `assistant.abstain`, `fallback` (tools) | `assistant/services/assistant_service.py` |
+| `assistant.answer`, `assistant.abstain`, `fallback` (tools) | `assistant/services/assistant_service.py`; `assistant.tool` in `assistant/services/tool_runner.py` |
 | `dependency.call`, `retry` | `shared/telemetry/retry.py`, used by `ingestion/downloader.py` (`HttpxTransport`) |
 
 Downloads from football-data.co.uk (`football_data`) and openfootball
@@ -57,7 +57,7 @@ checks every event the tests emit against `telemetry-events.json`, and
 `ai/tests/backend/test_log_privacy.py` checks that no question or email is
 logged.
 
-Contract version: **1.1.0**. The decision behind it is
+Contract version: **1.2.0**. The decision behind it is
 [ADR 024](../adr/024-structured-telemetry-and-opentelemetry.md).
 
 The read-only ops console lives in its own repository,

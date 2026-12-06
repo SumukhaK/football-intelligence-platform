@@ -12,7 +12,7 @@ private const val MAX_TURN_CHARS = 1500
 
 /**
  * The history to send with the next question: the last 4 question-and-answer
- * pairs whose answer the server signed. Errors and answers too long to send
+ * pairs whose answer the server signed and has finished, not interrupted. Errors and answers too long to send
  * whole are left out with their question, since an altered answer would fail
  * its signature.
  */
@@ -22,6 +22,8 @@ fun historyWindow(messages: List<ChatMessage>): List<HistoryTurn> = messages
         question.role == MessageRole.USER &&
             answer.role == MessageRole.ASSISTANT &&
             answer.signature != null &&
+            !answer.isStreaming &&
+            !answer.interrupted &&
             question.text.length <= MAX_TURN_CHARS &&
             answer.text.length <= MAX_TURN_CHARS
     }
@@ -32,3 +34,14 @@ fun historyWindow(messages: List<ChatMessage>): List<HistoryTurn> = messages
             HistoryTurn("assistant", answer.text, answer.signature),
         )
     }
+
+/**
+ * [saved] as the reopened app shows it (issue #232): an answer that was still
+ * arriving is marked interrupted, and a question left without one gets an empty
+ * interrupted reply, so it can be asked again.
+ */
+fun restoredMessages(saved: List<ChatMessage>): List<ChatMessage> {
+    val marked = saved.map { if (it.isStreaming) it.copy(isStreaming = false, interrupted = true) else it }
+    val unanswered = marked.lastOrNull()?.role == MessageRole.USER
+    return if (unanswered) marked + ChatMessage(MessageRole.ASSISTANT, "", interrupted = true) else marked
+}

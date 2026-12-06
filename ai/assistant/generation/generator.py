@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import collections.abc
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    from assistant.generation.streaming import StreamPiece
 
 
 @runtime_checkable
@@ -102,6 +106,70 @@ class OllamaGenerator:
             prompt_tokens=response.prompt_eval_count,
             completion_tokens=response.eval_count,
         )
+
+    def chat_stream(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> collections.abc.Generator[StreamPiece]:
+        """Stream the turn: text pieces, at most one tool-calls piece, usage last.
+
+        Closing the iterator early closes the Ollama stream.
+        """
+        # Imported here: streaming.py imports ToolCall from this module.
+        from assistant.generation.streaming import (  # noqa: PLC0415
+            TextPiece,
+            ToolCallsPiece,
+            UsagePiece,
+        )
+
+        chunks = iter(self._open_stream(messages, tools))
+        calls: list[ToolCall] = []
+        last: Any = None
+        try:
+            for last in chunks:
+                if last.message.content:
+                    yield TextPiece(str(last.message.content))
+                calls += [
+                    ToolCall(call.function.name, dict(call.function.arguments))
+                    for call in last.message.tool_calls or []
+                ]
+        except Exception as exc:
+            raise OllamaGenerationError(
+                f"Ollama stream failed (model={self._model}): {exc}"
+            ) from exc
+        finally:
+            close = getattr(chunks, "close", None)
+            if close is not None:
+                close()
+        if calls:
+            yield ToolCallsPiece(calls)
+        yield UsagePiece(
+            prompt_tokens=getattr(last, "prompt_eval_count", None),
+            completion_tokens=getattr(last, "eval_count", None),
+            cost_usd=None,
+        )
+
+    def _open_stream(
+        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> Any:
+        """Ask Ollama for a streamed chat reply."""
+        try:
+            import ollama  # noqa: PLC0415  # type: ignore[import-untyped,no-redef]
+
+            client = ollama.Client(host=self._base_url)
+            return client.chat(
+                model=self._model,
+                messages=messages,
+                tools=tools or None,
+                stream=True,
+                options={
+                    "temperature": self._temperature,
+                    "num_predict": self._max_tokens,
+                },
+            )
+        except Exception as exc:
+            raise OllamaGenerationError(
+                f"Ollama generation failed (model={self._model}): {exc}"
+            ) from exc
 
 
 class OllamaGenerationError(RuntimeError):

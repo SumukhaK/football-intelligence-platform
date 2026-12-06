@@ -21,4 +21,10 @@ class ChatMemoryTest {
     fun `a question still waiting for its answer is not history`() {
         assertEquals(emptyList<HistoryTurn>(), historyWindow(listOf(q("Pending?"))))
     }
+
+    @Test
+    fun `an answer still streaming is not history`() {
+        val streaming = ChatMessage(MessageRole.ASSISTANT, "Half", signature = "sig", isStreaming = true)
+        assertEquals(emptyList<HistoryTurn>(), historyWindow(listOf(q("Pending?"), streaming)))
+    }
 }

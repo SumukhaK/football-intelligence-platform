@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from assistant.prompting.templates import strip_citations
@@ -13,6 +14,7 @@ from backend.app.services.account_store import User
 from backend.app.services.assistant_budget import AssistantBudget
 from backend.app.services.auth_errors import AuthError
 from backend.app.services.chat_history import ChatHistory, CheckedHistory
+from backend.app.services.season_router import ABOUT_ME
 from shared.telemetry.events import EventName, emit
 
 if TYPE_CHECKING:
@@ -21,6 +23,22 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 ASSISTANT_FAILED = "The assistant could not answer just now. Try again."
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A refused question's fixed reply and its ADR 034 outcome."""
+
+    response: ChatResponse
+    outcome: str
+
+
+@dataclass(frozen=True)
+class Precheck:
+    """The checks before an answer: a refusal, or the history the model may see."""
+
+    history: CheckedHistory
+    refusal: Refusal | None = None
 
 
 class ChatService:
@@ -56,15 +74,25 @@ class ChatService:
                 raises a runtime error (provider down, empty index, etc.).
         """
         who = user.email if user is not None else "anonymous"
-        earlier = self._checked_history(who, request)
-        response, outcome = self._respond(request, user, earlier)
-        self._save_question(user, request, outcome, response.model)
-        return self._signed(response, who, request)
+        check = self.precheck(request, user)
+        if check.refusal is not None:
+            response, outcome = check.refusal.response, check.refusal.outcome
+        else:
+            response, outcome = self._answer(request, user, check.history)
+        self.save_question(user, request, outcome, response.model)
+        return self.signed(response, who, request)
 
-    def _respond(
-        self, request: ChatRequest, user: User | None, earlier: CheckedHistory
-    ) -> tuple[ChatResponse, str]:
-        """The answer or the refusal, with its ADR 034 outcome."""
+    def precheck(self, request: ChatRequest, user: User | None) -> Precheck:
+        """Run the history, safety and budget checks that come before any answer.
+
+        A harmful question adds a strike exactly as :meth:`chat` does.
+
+        Raises:
+            :class:`BudgetExhaustedError`: When today's budgets are used up.
+            :class:`AssistantNotAvailableError`: When the safety check fails.
+        """
+        who = user.email if user is not None else "anonymous"
+        earlier = self._checked_history(who, request)
         try:
             harmful = (
                 self._safety.harmful_categories(request.message, earlier.user_questions)
@@ -72,21 +100,28 @@ class ChatService:
                 else []
             )
             if harmful:
-                return self._refuse(harmful, user)
-            budget = self._budget if user is not None else None
-            if budget is not None:
-                budget.check(user.email)  # type: ignore[union-attr]
+                refusal, outcome = self._refuse(harmful, user)
+                return Precheck(earlier, Refusal(refusal, outcome))
+            if self._budget is not None and user is not None:
+                self._budget.check(user.email)
+        except (ValueError, AuthError):
+            raise
+        except Exception as exc:
+            raise _not_available(exc) from exc
+        return Precheck(earlier)
+
+    def _answer(
+        self, request: ChatRequest, user: User | None, earlier: CheckedHistory
+    ) -> tuple[ChatResponse, str]:
+        """The model's answer, charged to the budget, with its ADR 034 outcome."""
+        try:
             result = self._service.chat(  # type: ignore[attr-defined]
                 with_favourite(request), earlier.messages
             )
         except (ValueError, AuthError):
             raise
         except Exception as exc:
-            # Provider errors can name local URLs; log them, never return them.
-            logger.warning(
-                "Assistant call failed: %s", type(exc).__name__, exc_info=exc
-            )
-            raise AssistantNotAvailableError(ASSISTANT_FAILED) from exc
+            raise _not_available(exc) from exc
 
         # Sources and citations go to the logs (assistant.answer), not to
         # users (ADR 029).
@@ -97,29 +132,32 @@ class ChatService:
             model=result.model,
             retrieved_count=result.retrieved_count,
         )
-        if budget is not None and user is not None:
-            self._settle(budget, user.email, result.tokens_used, response)
+        self.charge(user, result.tokens_used, response)
         return response, "answered"
 
-    def _settle(
+    def charge(
         self,
-        budget: AssistantBudget,
-        email: str,
+        user: User | None,
         tokens: int | None,
-        response: ChatResponse,
+        response: ChatResponse | None = None,
     ) -> None:
-        """Charge the answer and add what is left; a store error never loses it."""
+        """Charge an answer to a signed-in user's budgets; a store error never loses it.
+
+        With ``response``, what is left today is added to it (ADR 036).
+        """
+        if self._budget is None or user is None:
+            return
         try:
-            budget.charge(email, tokens)
-            allowance = budget.allowance(email)
+            self._budget.charge(user.email, tokens)
+            allowance = self._budget.allowance(user.email)
         except Exception as exc:  # noqa: BLE001 — any store failure is logged
             logger.warning("Budget update failed: %s", type(exc).__name__, exc_info=exc)
             return
-        if allowance is not None:
+        if allowance is not None and response is not None:
             response.questions_left = allowance.questions_left
             response.resets_at = allowance.resets_at
 
-    def _save_question(
+    def save_question(
         self, user: User | None, request: ChatRequest, outcome: str, model: str
     ) -> None:
         """Store the question for an opted-in user; a failure never fails the chat."""
@@ -154,7 +192,7 @@ class ChatService:
             )
         return checked
 
-    def _signed(
+    def signed(
         self, response: ChatResponse, who: str, request: ChatRequest
     ) -> ChatResponse:
         """``response`` with the signature the app sends back next turn."""
@@ -197,9 +235,15 @@ def with_favourite(request: ChatRequest) -> str:
     if favourite is None:
         return request.message
     return (
-        f"{request.message}\n\n(About me: I support {favourite.team} in the "
+        f"{request.message}{ABOUT_ME}{favourite.team} in the "
         f"{favourite.competition}.)"
     )
+
+
+def _not_available(exc: Exception) -> AssistantNotAvailableError:
+    """Log a provider error by type only; it can name local URLs (never returned)."""
+    logger.warning("Assistant call failed: %s", type(exc).__name__, exc_info=exc)
+    return AssistantNotAvailableError(ASSISTANT_FAILED)
 
 
 def _strike_message(strikes: int) -> str:
