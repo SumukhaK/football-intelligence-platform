@@ -2,7 +2,8 @@
 
 A 2½-minute (2:27), narrated walk-through of the whole system, recorded on
 22 October 2026 from `develop` at release v2.6.3. The assistant scene was
-re-recorded on 4 December 2026 from `develop` with streamed answers (ADR 037).
+re-recorded on 4 December 2026 from `develop` with streamed answers (ADR 037),
+which shipped as release v2.7.0.
 
 **▶ [Watch the video](https://fip-ai.dev/demo.mp4)** (MP4, 1080p, about
 4 MB, served with the [project website](../../site/README.md) from
@@ -51,6 +52,11 @@ to the [v2.0.0 release](https://github.com/SumukhaK/football-intelligence-platfo
   can be seen. The title card's version line and the second narrated sentence
   changed to say the video shows streamed answers; the rest of the video is
   the 22 October cut.
+- **v2.7.0 label (6 December 2026).** The title card's version line, the
+  second subtitle and its narration (the same `en-GB-RyanNeural` voice) were
+  changed from "2.6.3 with streamed answers" to "2.7.0", the release the
+  streamed build shipped as. Nothing else in the video changed; the README
+  thumbnail and the site poster say v2.7.0 too.
 - **Edits.** App recordings are sped up or slowed to match the narration, and
   the waits between questions in the assistant scene are cut. The Explanation
   scene is a still screenshot. The invite code shown belongs to a local demo

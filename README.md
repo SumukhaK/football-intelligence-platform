@@ -10,7 +10,7 @@ Licensed under the [MIT License](LICENSE). Match data, fixtures and crests come 
 
 [![Watch the demo](docs/showcase/demo-video/thumbnail.png)](https://fip-ai.dev/demo.mp4)
 
-**▶ [Watch the 2½-minute walkthrough](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
+**▶ [Watch the 2½-minute walkthrough of v2.7.0](https://fip-ai.dev/demo.mp4)** (recorded 22 October 2026, assistant scene re-recorded 4 December 2026 with streamed answers): narrated, with English subtitles. It shows the assistant writing its answer as the model goes, following your favourite team and the conversation, its daily question budget, and the Drishti prediction model. Scenes and the subtitle file are in [docs/showcase/demo-video](docs/showcase/demo-video/README.md).
 
 ---
 
